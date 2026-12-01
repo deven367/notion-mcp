@@ -1,0 +1,21 @@
+# Copy to ~/.config/notion-mcp/config.toml (chmod 600) or run `uv run notion-mcp init`
+
+notion_env = "~/.config/notion-mcp/notion.env"
+state_dir = "~/.local/state/notion-mcp"
+dashboard_url = "http://127.0.0.1:8765"
+
+# Number of cards in your daily Readwise-style review deck
+daily_deck_size = 5
+
+# Number of main picks (+ 1 Weekend Deep Read Spotlight) in each push digest
+digest_items = 4
+
+# Batch LLM enrichment backend:
+#   codex  -> uses `codex exec` (e.g. "gpt-6.2-sol")
+#   claude -> uses `claude -p`  (e.g. "claude-opus-5-5")
+enrich_provider = "codex"
+enrich_model = "gpt-6.2-sol"
+
+# Optional: OpenMail delivery for Fri-Sat-Sun push email digests
+# openmail_env = "~/.config/notion-mcp/openmail.env"
+# recipient_email = "you@example.com"

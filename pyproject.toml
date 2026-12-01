@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "notion-mcp"
+version = "0.1.0"
+description = "Readwise-style bookmark triage dashboard, Fri-Sat-Sun push email digest, and MCP server for Notion Tweetsmash bookmarks"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "httpx>=0.27.0",
+    "mcp>=1.6.0",
+    "uvicorn>=0.32.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[project.scripts]
+notion-mcp = "notion_mcp.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/notion_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
