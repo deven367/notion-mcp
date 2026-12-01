@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-reader-font="sans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vault · Daily Bookmark Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --surface-2: #f0ede5;
+      --reader-bg: #fbfaf7;
+      --border: #e5e0d5;
+      --border-soft: #eeeae0;
+      --text: #1c1917;
+      --text-body: #292524;
+      --muted: #6b655c;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --green: #15803d;
+      --green-soft: #dcfce7;
+      --red: #b91c1c;
+      --radius: 12px;
+      --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 6px 20px rgba(28,25,23,0.04);
+      --sans: "Inter", "Adwaita Sans", "Noto Sans", system-ui, -apple-system, sans-serif;
+      --serif: "Newsreader", "Noto Serif", "P052", Georgia, serif;
+      --quattro: "iA Writer Quattro S", "Adwaita Sans", "Noto Sans", sans-serif;
+      --mono: "JetBrainsMono Nerd Font", "Adwaita Mono", "iA Writer Mono S", ui-monospace, monospace;
+      --reader-font: var(--sans);
+      --reader-size: 15.5px;
+      --reader-leading: 1.7;
+    }
+    [data-reader-font="serif"] {
+      --reader-font: var(--serif);
+      --reader-size: 17px;
+      --reader-leading: 1.72;
+    }
+    [data-reader-font="quattro"] {
+      --reader-font: var(--quattro);
+      --reader-size: 15.5px;
+      --reader-leading: 1.74;
+    }
+    [data-theme="dark"] {
+      --bg: #121210;
+      --surface: #1a1916;
+      --surface-2: #24231f;
+      --reader-bg: #151412;
+      --border: #2e2c26;
+      --border-soft: #25231e;
+      --text: #efede8;
+      --text-body: #dad6cd;
+      --muted: #9a9489;
+      --accent: #60a5fa;
+      --accent-soft: #172554;
+      --amber: #fbbf24;
+      --amber-soft: #451a03;
+      --green: #4ade80;
+      --green-soft: #052e16;
+      --red: #f87171;
+      --shadow: 0 1px 3px rgba(0,0,0,0.4), 0 8px 24px rgba(0,0,0,0.28);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    button:hover { background: var(--surface-2); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.done-btn { background: var(--green-soft); border-color: transparent; color: var(--green); font-weight: 600; }
+    button.deep-btn { background: var(--amber-soft); border-color: transparent; color: var(--amber); font-weight: 600; }
+    button.active-state { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 960px; margin: 0 auto; padding: 11px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-family: var(--serif); font-size: 21px; font-weight: 600; margin: 0; letter-spacing: -0.02em; }
+    .progress-pill {
+      font-size: 12px; color: var(--muted); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
+    }
+    .nav-tabs { display: flex; gap: 3px; background: var(--surface-2); padding: 3px; border-radius: 10px; }
+    .nav-tab {
+      border: none; background: transparent; padding: 6px 13px; border-radius: 7px;
+      font-size: 13px; font-weight: 500; color: var(--muted);
+    }
+    .nav-tab.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+    .header-actions { display: flex; gap: 6px; align-items: center; }
+
+    main { max-width: 780px; margin: 0 auto; padding: 28px 20px 88px; }
+
+    .deck-header {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      margin-bottom: 16px; gap: 12px; flex-wrap: wrap;
+    }
+    .deck-header h2 { font-family: var(--serif); font-size: 28px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.02em; }
+    .deck-subtitle { color: var(--muted); font-size: 13.5px; margin: 0; }
+    .deck-subtitle code {
+      font-family: var(--mono); font-size: 12px; padding: 1px 5px;
+      background: var(--surface-2); border-radius: 4px;
+    }
+    .deck-bar {
+      height: 5px; background: var(--surface-2); border-radius: 999px;
+      overflow: hidden; margin-bottom: 22px;
+    }
+    .deck-bar-fill { height: 100%; background: var(--green); transition: width 0.25s ease; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      transition: border-color 0.15s ease, opacity 0.15s ease;
+    }
+    .card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent), var(--shadow); }
+    .card.is-done { opacity: 0.62; }
+
+    .card-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-bottom: 10px;
+    }
+    .badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: var(--surface-2); color: var(--text);
+    }
+    .badge.kind-Paper { background: var(--accent-soft); color: var(--accent); }
+    .badge.kind-Repo { background: var(--green-soft); color: var(--green); }
+    .badge.kind-Thread { background: var(--amber-soft); color: var(--amber); }
+    .badge.state-done { background: var(--green-soft); color: var(--green); }
+    .badge.state-deep_read { background: var(--amber-soft); color: var(--amber); }
+
+    .card-title {
+      font-family: var(--serif); font-size: 22px; line-height: 1.3;
+      margin: 0 0 12px; font-weight: 600; letter-spacing: -0.015em;
+    }
+    .card-title a { color: var(--text); }
+    .tldr-box {
+      background: var(--surface-2); border-radius: 10px; padding: 14px 16px;
+      font-size: 14.5px; line-height: 1.6; color: var(--text-body); margin-bottom: 14px;
+    }
+    .takeaways { margin: 10px 0 0 18px; padding: 0; font-size: 13.5px; line-height: 1.55; color: var(--text-body); }
+    .takeaways li { margin: 5px 0; }
+
+    .links-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 12px; }
+    .link-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12.5px; font-weight: 500; padding: 5px 10px;
+      border-radius: 8px; background: var(--accent-soft); color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .link-pill.secondary { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+
+    .tags-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tag {
+      font-size: 11.5px; color: var(--muted); background: var(--surface-2);
+      padding: 2px 8px; border-radius: 6px; cursor: pointer;
+    }
+    .tag:hover { color: var(--text); }
+
+    /* ---- Full Post / Thread Reader ---- */
+    .thread-reader {
+      display: none;
+      margin: 16px 0 16px;
+      padding: 20px 24px;
+      background: var(--reader-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .thread-reader.open { display: block; }
+
+    .thread-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .thread-section-divider {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      padding: 14px 0 6px;
+      border-top: 1px solid var(--border);
+      margin-top: 8px;
+    }
+    .tweet-item {
+      position: relative;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .tweet-item:first-child { padding-top: 2px; }
+    .tweet-item:last-child { padding-bottom: 4px; border-bottom: none; }
+
+    .tweet-author-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-family: var(--sans);
+      font-size: 13px;
+    }
+    .tweet-author-name { font-weight: 600; color: var(--text); }
+    .tweet-author-handle { color: var(--muted); margin-left: 5px; font-weight: 400; }
+    .tweet-step {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--surface-2);
+      padding: 1px 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .tweet-body {
+      font-family: var(--reader-font);
+      font-size: var(--reader-size);
+      line-height: var(--reader-leading);
+      color: var(--text-body);
+      max-width: 64ch;
+      letter-spacing: -0.003em;
+      overflow-wrap: anywhere;
+    }
+    .tweet-body p {
+      margin: 0 0 0.85em 0;
+    }
+    .tweet-body p:last-child {
+      margin-bottom: 0;
+    }
+    .tweet-body a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    }
+    .tweet-body a:hover {
+      text-decoration-color: var(--accent);
+    }
+
+    .tweet-quote {
+      margin-top: 14px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 9px;
+    }
+    .tweet-quote .tweet-body {
+      font-size: calc(var(--reader-size) - 0.75px);
+      line-height: 1.65;
+    }
+
+    .tweet-media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .tweet-media-grid.single {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tweet-img {
+      width: 100%;
+      max-height: 440px;
+      object-fit: contain;
+      background: var(--surface-2);
+      border-radius: 8px;
+      display: block;
+      border: 1px solid var(--border);
+    }
+    .tweet-video-wrap {
+      margin-top: 12px;
+    }
+
+    .note-box {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+    .note-box input {
+      flex: 1; font-family: var(--sans); font-size: 13px; padding: 7px 11px;
+      border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text);
+    }
+
+    .actions-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    .triage-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .kbd {
+      font-family: var(--mono); font-size: 10.5px; opacity: 0.65;
+      background: color-mix(in srgb, var(--text) 10%, transparent);
+      padding: 1px 4px; border-radius: 4px; margin-left: 5px;
+    }
+
+    .filters-bar {
+      display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;
+      background: var(--surface); padding: 12px; border-radius: var(--radius);
+      border: 1px solid var(--border);
+    }
+    .filters-bar input, .filters-bar select {
+      font: inherit; font-size: 13.5px; padding: 7px 10px;
+      border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text);
+    }
+    .filters-bar input { flex: 1; min-width: 220px; }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 50;
+      background: var(--text); color: var(--bg); padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 500;
+      opacity: 0; transform: translateY(8px); transition: all 0.2s ease; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 40;
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 720px; width: 100%; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .modal-body { overflow: auto; padding: 0; flex: 1; }
+    .modal-body iframe { width: 100%; height: 68vh; border: 0; background: #fff; }
+    .empty-state {
+      text-align: center; padding: 48px 20px; color: var(--muted);
+      background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <h1>Vault</h1>
+        <span class="progress-pill" id="stats-pill">Loading…</span>
+      </div>
+      <div class="nav-tabs">
+        <button class="nav-tab active" data-tab="daily">Daily Review</button>
+        <button class="nav-tab" data-tab="deep">Deep Reads</button>
+        <button class="nav-tab" data-tab="explore">Explore</button>
+      </div>
+      <div class="header-actions">
+        <button id="btn-font" title="Cycle reader font (Sans / Serif / iA Quattro)">Aa · Sans</button>
+        <button id="btn-digest" title="Preview Fri-Sat-Sun Email Digest">Digest Preview</button>
+        <button id="btn-sync" title="Sync new bookmarks from Notion">Sync</button>
+        <button id="btn-theme" title="Toggle theme">◐</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app"></main>
+  <div class="toast" id="toast"></div>
+
+  <div class="modal-backdrop" id="digest-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <strong id="digest-modal-title">Weekend Digest Preview</strong>
+        <button id="digest-close">Close</button>
+      </div>
+      <div class="modal-body">
+        <iframe id="digest-frame"></iframe>
+      </div>
+    </div>
+  </div>
+
+<script>
+const FONT_CYCLE = [
+  { id: 'sans', label: 'Aa · Sans' },
+  { id: 'serif', label: 'Aa · Serif' },
+  { id: 'quattro', label: 'Aa · Quattro' },
+];
+
+const state = {
+  tab: 'daily',
+  stats: null,
+  daily: null,
+  items: [],
+  selectedIdx: 0,
+  expanded: new Set(),
+  filters: { q: '', kind: 'all', review_state: 'all', tag: '', year: '', sort: 'imported_desc' },
+  exploreTotal: 0,
+  exploreOffset: 0,
+};
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function loadStats() {
+  state.stats = await api('/api/stats');
+  const s = state.stats;
+  const cleared = (s.by_state.done || 0) + (s.by_state.archived || 0);
+  const deep = s.by_state.deep_read || 0;
+  document.getElementById('stats-pill').textContent =
+    `${cleared}/${s.total} cleared · ${deep} deep · ${s.enriched} enriched`;
+}
+
+async function loadDaily(reshuffle = false) {
+  const data = await api(`/api/daily?reshuffle=${reshuffle ? 'true' : 'false'}`);
+  state.daily = data;
+  state.items = data.items;
+  state.selectedIdx = 0;
+  render();
+}
+
+async function loadDeepReads() {
+  const data = await api('/api/bookmarks?review_state=deep_read&sort=signal_desc&limit=50');
+  state.items = data.items;
+  state.exploreTotal = data.total;
+  state.selectedIdx = 0;
+  render();
+}
+
+async function loadExplore(resetOffset = true) {
+  if (resetOffset) state.exploreOffset = 0;
+  const p = new URLSearchParams({
+    q: state.filters.q,
+    kind: state.filters.kind,
+    review_state: state.filters.review_state,
+    tag: state.filters.tag,
+    year: state.filters.year,
+    sort: state.filters.sort,
+    limit: '25',
+    offset: String(state.exploreOffset),
+  });
+  const data = await api(`/api/bookmarks?${p}`);
+  state.items = data.items;
+  state.exploreTotal = data.total;
+  state.selectedIdx = 0;
+  render();
+}
+
+async function openHashCard() {
+  const m = location.hash.match(/^#card\/([0-9a-f-]+)$/i);
+  if (!m) return false;
+  try {
+    const bm = await api(`/api/bookmarks/${m[1]}`);
+    state.tab = 'explore';
+    state.items = [bm];
+    state.exploreTotal = 1;
+    state.expanded.add(bm.page_id);
+    updateTabsUI();
+    render();
+    return true;
+  } catch { return false; }
+}
+
+function linkifyLine(escapedText, links) {
+  let out = escapedText;
+  const slots = [];
+  const putSlot = html => {
+    const token = `\u0000L${slots.length}\u0000`;
+    slots.push(html);
+    return token;
+  };
+  // Linkify known Notion rich_text links (skip twitter profile handle links already shown in header)
+  const sortedLinks = [...(links || [])]
+    .filter(l => l.text && l.url && !l.text.startsWith('@') && l.text !== 'View in Twitter')
+    .sort((a, b) => b.text.length - a.text.length);
+  for (const lk of sortedLinks) {
+    const target = esc(lk.text);
+    if (target.length >= 4 && out.includes(target)) {
+      out = out.replace(
+        target,
+        putSlot(`<a href="${esc(lk.url)}" target="_blank" rel="noopener">${target}</a>`)
+      );
+    }
+  }
+  // Linkify any remaining bare https:// URLs
+  out = out.replace(/(^|[\s(])(https?:\/\/[^\s<)\u0000]+)/g, (_, pre, url) =>
+    `${pre}${putSlot(`<a href="${url}" target="_blank" rel="noopener">${url.replace(/^https?:\/\/(www\.)?/, '')}</a>`)}`
+  );
+  return out.replace(/\u0000L(\d+)\u0000/g, (_, i) => slots[Number(i)]);
+}
+
+function formatBodyParagraphs(rawText, links) {
+  let cleaned = (rawText || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\s*View in Twitter\s*$/i, '')
+    .trim();
+  if (!cleaned) return '';
+
+  // Split into semantic paragraphs on blank lines, tidy indented lines
+  const paragraphs = cleaned.split(/\n{2,}/);
+  return paragraphs
+    .map(p => {
+      const lines = p
+        .split('\n')
+        .map(l => l.replace(/^[ \t]+/, '').trimEnd())
+        .filter(Boolean);
+      if (!lines.length) return '';
+      const htmlLines = lines.map(l => linkifyLine(esc(l), links)).join('<br>');
+      return `<p>${htmlLines}</p>`;
+    })
+    .filter(Boolean)
+    .join('');
+}
+
+function splitAuthorHeader(rawText) {
+  const lines = (rawText || '').replace(/\r\n/g, '\n').split('\n');
+  const first = (lines[0] || '').trim();
+  const m = first.match(/^(.+?)\s+(@[A-Za-z0-9_]{1,20})(?:\s*[↗️🔗]*)?$/);
+  if (m) {
+    return {
+      authorName: m[1].trim(),
+      authorHandle: m[2].trim(),
+      body: lines.slice(1).join('\n').trim(),
+    };
+  }
+  return { authorName: '', authorHandle: '', body: (rawText || '').trim() };
+}
+
+function renderTweetNode(b, { isQuote = false, stepLabel = '' } = {}) {
+  const rawText = (b.text || '').trim();
+  if (rawText === 'Bookmarked Replies') {
+    return `<div class="thread-section-divider">Bookmarked Replies</div>`;
+  }
+
+  const children = b.children || [];
+  const images = children.filter(c => c.type === 'image' && c.url);
+  const videos = children.filter(c => c.type === 'video' && c.url);
+  const nestedBlocks = children.filter(c => c.type !== 'image' && c.type !== 'video');
+
+  const { authorName, authorHandle, body } = splitAuthorHeader(rawText);
+  const bodyHtml = formatBodyParagraphs(body, b.links);
+
+  const headerHtml = (authorName || stepLabel) ? `
+    <div class="tweet-author-line">
+      <div>
+        ${authorName ? `<span class="tweet-author-name">${esc(authorName)}</span>` : ''}
+        ${authorHandle ? `<span class="tweet-author-handle">${esc(authorHandle)}</span>` : ''}
+      </div>
+      ${stepLabel ? `<span class="tweet-step">${esc(stepLabel)}</span>` : ''}
+    </div>` : '';
+
+  const mediaHtml = images.length ? `
+    <div class="tweet-media-grid ${images.length === 1 ? 'single' : ''}">
+      ${images.map(img => `<a href="${esc(img.url)}" target="_blank" rel="noopener"><img class="tweet-img" src="${esc(img.url)}" loading="lazy" alt="tweet figure"></a>`).join('')}
+    </div>` : '';
+
+  const videoHtml = videos.map(v =>
+    `<div class="tweet-video-wrap"><a class="link-pill secondary" href="${esc(v.url)}" target="_blank" rel="noopener">▶ Watch embedded video</a></div>`
+  ).join('');
+
+  const quotesHtml = nestedBlocks.map(nb => renderTweetNode(nb, { isQuote: true })).join('');
+
+  if (!headerHtml && !bodyHtml && !mediaHtml && !videoHtml && !quotesHtml) return '';
+
+  const cls = isQuote ? 'tweet-quote' : 'tweet-item';
+  return `<div class="${cls}">${headerHtml}${bodyHtml ? `<div class="tweet-body">${bodyHtml}</div>` : ''}${mediaHtml}${videoHtml}${quotesHtml}</div>`;
+}
+
+function renderBlocks(blocks) {
+  if (!blocks || !blocks.length) return '';
+  const contentBlocks = blocks.filter(b =>
+    (b.type === 'image' && b.url) ||
+    (b.type === 'video' && b.url) ||
+    (b.text && b.text.trim()) ||
+    (b.children && b.children.length)
+  );
+  const tweetBlocks = contentBlocks.filter(b =>
+    b.type !== 'image' && b.type !== 'video' && (b.text || '').trim() !== 'Bookmarked Replies'
+  );
+  const showSteps = tweetBlocks.length > 1;
+  let step = 0;
+
+  const html = contentBlocks.map(b => {
+    if (b.type === 'image' && b.url) {
+      return `<div class="tweet-media-grid single"><a href="${esc(b.url)}" target="_blank" rel="noopener"><img class="tweet-img" src="${esc(b.url)}" loading="lazy" alt="tweet figure"></a></div>`;
+    }
+    if (b.type === 'video' && b.url) {
+      return `<div class="tweet-video-wrap"><a class="link-pill secondary" href="${esc(b.url)}" target="_blank" rel="noopener">▶ Watch embedded video</a></div>`;
+    }
+    const isDivider = (b.text || '').trim() === 'Bookmarked Replies';
+    const stepLabel = (!isDivider && showSteps) ? `${++step} / ${tweetBlocks.length}` : '';
+    return renderTweetNode(b, { isQuote: false, stepLabel });
+  }).join('');
+
+  return `<div class="thread-list">${html}</div>`;
+}
+
+function primaryLink(bm) {
+  const urls = bm.external_urls || [];
+  if (urls.length) return urls[0];
+  return bm.tweet_url || bm.notion_url || '#';
+}
+
+function cardHTML(bm, idx) {
+  const isSel = idx === state.selectedIdx;
+  const isOpen = state.expanded.has(bm.page_id);
+  const kind = bm.kind || bm.bookmark_type || 'Tweet';
+  const posted = (bm.posted_at || bm.imported_at || '').slice(0, 10);
+  const stars = bm.signal_score ? '★'.repeat(bm.signal_score) : '';
+  const isDone = bm.review_state === 'done' || bm.review_state === 'archived';
+
+  const extLinks = (bm.external_urls || []).map(u => {
+    const meta = (bm.unfurled || {})[u] || {};
+    let label = meta.title || u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 52);
+    if (meta.stars) label += ` (${meta.stars.toLocaleString()}★)`;
+    return `<a class="link-pill" href="${esc(u)}" target="_blank" rel="noopener">↗ ${esc(label)}</a>`;
+  }).join('');
+
+  const takeaways = (bm.key_takeaways || []).length
+    ? `<ul class="takeaways">${bm.key_takeaways.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
+    : '';
+
+  const tldr = bm.tldr
+    ? `<div class="tldr-box"><div>${esc(bm.tldr)}</div>${takeaways}</div>`
+    : `<div class="tldr-box" style="color:var(--muted)">${esc((bm.plain_text || bm.tweet_title || '').slice(0, 320))}</div>`;
+
+  const tags = (bm.tags || []).map(t =>
+    `<span class="tag" data-tag="${esc(t)}">#${esc(t)}</span>`
+  ).join('');
+
+  return `
+  <article class="card ${isSel ? 'selected' : ''} ${isDone ? 'is-done' : ''}" data-idx="${idx}" data-id="${esc(bm.page_id)}">
+    <div class="card-meta">
+      <div class="badges">
+        <span class="badge kind-${esc(kind)}">${esc(kind)}</span>
+        ${bm.effort ? `<span class="badge">${esc(bm.effort)}</span>` : ''}
+        ${stars ? `<span class="badge" title="Signal score">${stars}</span>` : ''}
+        ${bm.review_state !== 'unread' ? `<span class="badge state-${esc(bm.review_state)}">${esc(bm.review_state.replace('_',' '))}</span>` : ''}
+      </div>
+      <div><strong>${esc(bm.author || 'Unknown')}</strong> ${esc(bm.author_handle || '')} · ${esc(posted)}</div>
+    </div>
+
+    <h3 class="card-title"><a href="${esc(primaryLink(bm))}" target="_blank" rel="noopener">${esc(bm.display_title)}</a></h3>
+    ${tldr}
+
+    <div class="links-row">
+      ${extLinks}
+      ${bm.tweet_url ? `<a class="link-pill secondary" href="${esc(bm.tweet_url)}" target="_blank" rel="noopener">Original Tweet</a>` : ''}
+      ${bm.notion_url ? `<a class="link-pill secondary" href="${esc(bm.notion_url)}" target="_blank" rel="noopener">Notion</a>` : ''}
+    </div>
+
+    ${tags ? `<div class="tags-row">${tags}</div>` : ''}
+
+    <div class="thread-reader ${isOpen ? 'open' : ''}">
+      ${renderBlocks(bm.raw_blocks) || `<div class="tweet-body">${formatBodyParagraphs(bm.plain_text || bm.tweet_title, [])}</div>`}
+      <div class="note-box">
+        <input type="text" class="note-input" data-id="${esc(bm.page_id)}" placeholder="Add a personal takeaway or note (Enter to save)…" value="${esc(bm.user_note || '')}">
+        <button class="save-note-btn" data-id="${esc(bm.page_id)}">Save note</button>
+      </div>
+    </div>
+
+    <div class="actions-row">
+      <div class="triage-btns">
+        <button class="done-btn ${bm.review_state==='done'?'active-state':''}" data-act="done" data-id="${esc(bm.page_id)}">✓ Done<span class="kbd">d</span></button>
+        <button class="deep-btn ${bm.review_state==='deep_read'?'active-state':''}" data-act="deep_read" data-id="${esc(bm.page_id)}">★ Deep Read<span class="kbd">s</span></button>
+        <button class="${bm.review_state==='snoozed'?'active-state':''}" data-act="snoozed" data-id="${esc(bm.page_id)}">⏰ Snooze 14d<span class="kbd">z</span></button>
+        <button class="${bm.review_state==='archived'?'active-state':''}" data-act="archived" data-id="${esc(bm.page_id)}">✕ Skip<span class="kbd">x</span></button>
+      </div>
+      <button class="toggle-thread-btn" data-id="${esc(bm.page_id)}">
+        ${isOpen ? 'Hide Thread' : `Read Full ${bm.bookmark_type === 'Thread' ? 'Thread' : 'Post'}`}<span class="kbd">Space</span>
+      </button>
+    </div>
+  </article>`;
+}
+
+function render() {
+  const app = document.getElementById('app');
+  let html = '';
+
+  if (state.tab === 'daily') {
+    const reviewed = state.items.filter(b => b.review_state !== 'unread').length;
+    const total = state.items.length;
+    const pct = total ? Math.round((reviewed / total) * 100) : 0;
+    html += `
+      <div class="deck-header">
+        <div>
+          <h2>Today's Review</h2>
+          <p class="deck-subtitle">${reviewed} of ${total} triaged · 2 Fresh + 2 Vault Gems + 1 Wildcard · Shortcuts: <code>j/k</code> move, <code>d</code> done, <code>s</code> deep read, <code>Space</code> expand</p>
+        </div>
+        <button id="btn-reshuffle">↻ Fresh 5 Cards</button>
+      </div>
+      <div class="deck-bar"><div class="deck-bar-fill" style="width:${pct}%"></div></div>
+    `;
+  } else if (state.tab === 'deep') {
+    html += `
+      <div class="deck-header">
+        <div>
+          <h2>Deep Read Queue</h2>
+          <p class="deck-subtitle">${state.exploreTotal} starred papers, repos, and long threads saved for focused reading.</p>
+        </div>
+      </div>
+    `;
+  } else {
+    const years = state.stats ? Object.keys(state.stats.by_year) : [];
+    const topTags = state.stats ? state.stats.top_tags.slice(0, 15) : [];
+    html += `
+      <div class="filters-bar">
+        <input id="f-q" type="search" placeholder="Full-text search across synced threads, papers, repos…" value="${esc(state.filters.q)}">
+        <select id="f-kind">
+          <option value="all">All kinds</option>
+          ${['Paper','Repo','Thread','Article','Talk','Tool','Note'].map(k =>
+            `<option value="${k}" ${state.filters.kind===k?'selected':''}>${k}</option>`).join('')}
+        </select>
+        <select id="f-state">
+          <option value="all" ${state.filters.review_state==='all'?'selected':''}>Any status</option>
+          <option value="unread" ${state.filters.review_state==='unread'?'selected':''}>Unread</option>
+          <option value="deep_read" ${state.filters.review_state==='deep_read'?'selected':''}>Deep Read</option>
+          <option value="done" ${state.filters.review_state==='done'?'selected':''}>Done</option>
+          <option value="snoozed" ${state.filters.review_state==='snoozed'?'selected':''}>Snoozed</option>
+          <option value="archived" ${state.filters.review_state==='archived'?'selected':''}>Archived</option>
+        </select>
+        <select id="f-year">
+          <option value="">All years</option>
+          ${years.map(y => `<option value="${y}" ${state.filters.year===y?'selected':''}>${y}</option>`).join('')}
+        </select>
+        <select id="f-sort">
+          <option value="imported_desc" ${state.filters.sort==='imported_desc'?'selected':''}>Newest</option>
+          <option value="signal_desc" ${state.filters.sort==='signal_desc'?'selected':''}>Highest signal</option>
+          <option value="posted_asc" ${state.filters.sort==='posted_asc'?'selected':''}>Oldest first</option>
+        </select>
+      </div>
+      ${topTags.length ? `<div class="tags-row" style="margin-bottom:14px;">
+        ${state.filters.tag ? `<span class="tag" data-tag="" style="background:var(--accent);color:#fff;">✕ #${esc(state.filters.tag)}</span>` : ''}
+        ${topTags.map(t => `<span class="tag" data-tag="${esc(t.tag)}">#${esc(t.tag)} (${t.count})</span>`).join('')}
+      </div>` : ''}
+      <div style="font-size:13px;color:var(--muted);margin-bottom:12px;">Showing ${state.items.length} of ${state.exploreTotal} bookmarks</div>
+    `;
+  }
+
+  if (!state.items.length) {
+    html += `<div class="empty-state">Nothing here right now. Try switching tabs or clearing your filter.</div>`;
+  } else {
+    html += state.items.map((b, i) => cardHTML(b, i)).join('');
+  }
+
+  if (state.tab === 'explore' && state.exploreTotal > 25) {
+    html += `<div style="display:flex;justify-content:center;gap:10px;margin-top:16px;">
+      <button id="pg-prev" ${state.exploreOffset === 0 ? 'disabled' : ''}>← Prev</button>
+      <button id="pg-next" ${state.exploreOffset + 25 >= state.exploreTotal ? 'disabled' : ''}>Next →</button>
+    </div>`;
+  }
+
+  app.innerHTML = html;
+  bindEvents();
+}
+
+async function triage(pageId, newState) {
+  const item = state.items.find(x => x.page_id === pageId);
+  if (!item) return;
+  const targetState = item.review_state === newState ? 'unread' : newState;
+  const res = await api(`/api/bookmarks/${pageId}/triage`, {
+    method: 'POST',
+    body: JSON.stringify({ state: targetState, snooze_days: 14, sync_to_notion: true }),
+  });
+  Object.assign(item, res.bookmark);
+  const syncedMsg = res.notion_synced ? ' (synced to Notion)' : '';
+  toast(`Marked ${targetState.replace('_', ' ')}${syncedMsg}`);
+  await loadStats();
+  if (state.tab === 'daily' && targetState !== 'unread' && state.selectedIdx < state.items.length - 1) {
+    state.selectedIdx++;
+  }
+  render();
+}
+
+async function saveNote(pageId, note) {
+  const res = await api(`/api/bookmarks/${pageId}/note`, {
+    method: 'POST',
+    body: JSON.stringify({ note }),
+  });
+  const item = state.items.find(x => x.page_id === pageId);
+  if (item) Object.assign(item, res.bookmark);
+  toast('Note saved');
+}
+
+function bindEvents() {
+  document.querySelectorAll('.card').forEach(el => {
+    el.addEventListener('click', e => {
+      if (e.target.closest('button, a, input')) return;
+      state.selectedIdx = Number(el.dataset.idx);
+      render();
+    });
+  });
+  document.querySelectorAll('[data-act]').forEach(btn => {
+    btn.addEventListener('click', () => triage(btn.dataset.id, btn.dataset.act));
+  });
+  document.querySelectorAll('.toggle-thread-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      if (state.expanded.has(id)) state.expanded.delete(id); else state.expanded.add(id);
+      render();
+    });
+  });
+  document.querySelectorAll('.save-note-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const inp = document.querySelector(`.note-input[data-id="${btn.dataset.id}"]`);
+      if (inp) saveNote(btn.dataset.id, inp.value);
+    });
+  });
+  document.querySelectorAll('.note-input').forEach(inp => {
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') saveNote(inp.dataset.id, inp.value);
+    });
+  });
+  document.querySelectorAll('.tag[data-tag]').forEach(el => {
+    el.addEventListener('click', () => {
+      state.tab = 'explore';
+      state.filters.tag = el.dataset.tag;
+      updateTabsUI();
+      loadExplore(true);
+    });
+  });
+
+  const reshuffle = document.getElementById('btn-reshuffle');
+  if (reshuffle) reshuffle.addEventListener('click', () => loadDaily(true));
+
+  const fq = document.getElementById('f-q');
+  if (fq) {
+    let t;
+    fq.addEventListener('input', () => {
+      state.filters.q = fq.value;
+      clearTimeout(t);
+      t = setTimeout(() => loadExplore(true), 220);
+    });
+  }
+  const bindSel = (id, key) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', () => { state.filters[key] = el.value; loadExplore(true); });
+  };
+  bindSel('f-kind', 'kind');
+  bindSel('f-state', 'review_state');
+  bindSel('f-year', 'year');
+  bindSel('f-sort', 'sort');
+
+  const prev = document.getElementById('pg-prev');
+  if (prev) prev.addEventListener('click', () => { state.exploreOffset = Math.max(0, state.exploreOffset - 25); loadExplore(false); });
+  const next = document.getElementById('pg-next');
+  if (next) next.addEventListener('click', () => { state.exploreOffset += 25; loadExplore(false); });
+}
+
+function updateTabsUI() {
+  document.querySelectorAll('.nav-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === state.tab);
+  });
+}
+
+function applyReaderFont(fontId) {
+  const entry = FONT_CYCLE.find(f => f.id === fontId) || FONT_CYCLE[0];
+  document.documentElement.dataset.readerFont = entry.id;
+  document.getElementById('btn-font').textContent = entry.label;
+  localStorage.setItem('vault-reader-font', entry.id);
+}
+
+document.getElementById('btn-font').addEventListener('click', () => {
+  const cur = document.documentElement.dataset.readerFont || 'sans';
+  const idx = FONT_CYCLE.findIndex(f => f.id === cur);
+  const next = FONT_CYCLE[(idx + 1) % FONT_CYCLE.length];
+  applyReaderFont(next.id);
+});
+
+document.querySelectorAll('.nav-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.tab = btn.dataset.tab;
+    history.replaceState(null, '', '#');
+    updateTabsUI();
+    if (state.tab === 'daily') loadDaily(false);
+    else if (state.tab === 'deep') loadDeepReads();
+    else loadExplore(true);
+  });
+});
+
+document.getElementById('btn-theme').addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('vault-theme', next);
+});
+
+document.getElementById('btn-sync').addEventListener('click', async () => {
+  toast('Syncing new bookmarks from Notion…');
+  try {
+    const r = await api('/api/sync', { method: 'POST' });
+    await loadStats();
+    toast(`Synced ${r.rows_seen} rows (${r.blocks_fetched} new threads)`);
+    if (state.tab === 'daily') loadDaily(false);
+  } catch (e) { toast('Sync failed: ' + e.message); }
+});
+
+document.getElementById('btn-digest').addEventListener('click', async () => {
+  toast('Generating weekend digest preview…');
+  try {
+    const d = await api('/api/digest/preview', { method: 'POST' });
+    document.getElementById('digest-modal-title').textContent = `${d.day_theme} · ${d.subject}`;
+    document.getElementById('digest-frame').srcdoc = d.html;
+    document.getElementById('digest-modal').classList.add('open');
+  } catch (e) { toast('Digest failed: ' + e.message); }
+});
+
+document.getElementById('digest-close').addEventListener('click', () => {
+  document.getElementById('digest-modal').classList.remove('open');
+});
+document.getElementById('digest-modal').addEventListener('click', e => {
+  if (e.target.id === 'digest-modal') e.target.classList.remove('open');
+});
+
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, select')) return;
+  const cur = state.items[state.selectedIdx];
+  if (!cur) return;
+  if (e.key === 'j') { state.selectedIdx = Math.min(state.items.length - 1, state.selectedIdx + 1); render(); document.querySelector('.card.selected')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  else if (e.key === 'k') { state.selectedIdx = Math.max(0, state.selectedIdx - 1); render(); document.querySelector('.card.selected')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  else if (e.key === 'd') triage(cur.page_id, 'done');
+  else if (e.key === 's') triage(cur.page_id, 'deep_read');
+  else if (e.key === 'z') triage(cur.page_id, 'snoozed');
+  else if (e.key === 'x') triage(cur.page_id, 'archived');
+  else if (e.key === 'o') window.open(primaryLink(cur), '_blank');
+  else if (e.key === 't' && cur.tweet_url) window.open(cur.tweet_url, '_blank');
+  else if (e.key === ' ') {
+    e.preventDefault();
+    if (state.expanded.has(cur.page_id)) state.expanded.delete(cur.page_id);
+    else state.expanded.add(cur.page_id);
+    render();
+  }
+});
+
+(async () => {
+  const savedTheme = localStorage.getItem('vault-theme');
+  if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+  applyReaderFont(localStorage.getItem('vault-reader-font') || 'sans');
+  await loadStats();
+  if (!(await openHashCard())) {
+    await loadDaily(false);
+  }
+})();
+</script>
+</body>
+</html>
