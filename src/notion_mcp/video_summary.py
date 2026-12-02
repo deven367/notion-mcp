@@ -13,6 +13,7 @@ import tempfile
 import threading
 from typing import Any
 from urllib.parse import urlparse
+import wave
 
 from .config import AppConfig
 from .db import BookmarkStore
@@ -279,6 +280,15 @@ def _extract_audio_wav(video_url: str, wav_path: Path) -> None:
         raise RuntimeError(f"ffmpeg audio extraction failed: {proc.stderr[-300:]}")
 
 
+def _load_wav_float32(wav_path: Path):
+    """Load 16kHz mono PCM16 WAV as float32 numpy array (bypasses PyAV version quirks)."""
+    import numpy as np
+
+    with wave.open(str(wav_path), "rb") as wf:
+        raw = wf.readframes(wf.getnframes())
+    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_video_url(
     video_url: str,
     *,
@@ -304,8 +314,9 @@ def transcribe_video_url(
         if status_cb:
             status_cb(f"Transcribing locally with faster-whisper ({whisper_model})…")
         model = _get_whisper_model(whisper_model)
+        audio = _load_wav_float32(wav_path)
         segments, _info = model.transcribe(
-            str(wav_path),
+            audio,
             beam_size=1,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 600},
