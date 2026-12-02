@@ -1,16 +1,18 @@
-# ACTIVE — unhoard
+# ACTIVE — unhoard (`unhoard-cli`)
 
-- **Status:** Core stack implemented, tested (`uv run pytest -q`), and published as a public repository.
-- **Components:**
+- **Current Release:** `v0.1.0` — live on [PyPI (`unhoard-cli`)](https://pypi.org/project/unhoard-cli/) and [GitHub (`deven367/unhoard`)](https://github.com/deven367/unhoard).
+- **Workflow:** Active **Track → Fix → Release** maintenance loop (see [`AGENTS.md`](../AGENTS.md)).
+- **Implemented Components:**
   - Incremental Notion sync + recursive Tweetsmash callout/thread parser (`src/unhoard/notion_sync.py`)
   - Local SQLite + FTS5 cache (`src/unhoard/db.py`)
   - External link unfurler for arXiv, HuggingFace Papers, alphaXiv, GitHub, and articles (`src/unhoard/unfurl.py`)
   - Batch LLM enrichment via Codex CLI (`gpt-6.2-sol`) or Claude Code CLI (`claude-opus-5-5`) (`src/unhoard/enrich.py`)
-  - Readwise-style local triage dashboard with keyboard shortcuts and reader font switcher (`src/unhoard/web.py`, `src/unhoard/static/index.html`)
+  - Auto-transcription & structured chapter summaries for >30 min videos (`src/unhoard/video_summary.py`)
+  - Readwise-style local triage dashboard with keyboard shortcuts, reader font switcher, and inline HTML5 video player (`src/unhoard/web.py`, `src/unhoard/static/index.html`)
   - Weekend (Fri–Sat–Sun) HTML/Markdown digest builder + optional OpenMail delivery (`src/unhoard/curation.py`)
   - Stdio MCP server (`src/unhoard/mcp_server.py`)
 
-## Next Ideas
+## Backlog / Next Improvements
 1. Support custom Notion property-name mapping in `config.toml` for non-Tweetsmash bookmark databases.
-2. Add optional webhook / one-click email triage links when running behind a private tunnel (e.g. Tailscale).
+2. Add optional GitHub Actions Trusted Publishing (OIDC) workflow so pushing a `v*` tag auto-publishes `unhoard-cli` to PyPI.
 3. Add semantic embeddings alongside FTS5 for conceptual search across bookmarks.

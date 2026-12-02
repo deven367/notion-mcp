@@ -1,9 +1,46 @@
-# AGENTS.md — unhoard
+# AGENTS.md — unhoard (`unhoard-cli`)
 
-> Readwise-style bookmark triage dashboard, Fri–Sat–Sun push email digest, and MCP server for Notion bookmark databases (Tweetsmash schema).
+> Standing maintenance instructions for agents working on **`unhoard`** — a Readwise-style bookmark triage dashboard, Fri–Sat–Sun push email digest, >30 min local video transcriber/summarizer, and stdio MCP server for Notion bookmark databases (Tweetsmash schema).
+>
+> - **Repository (public):** `https://github.com/deven367/unhoard`
+> - **PyPI package:** `unhoard-cli` (`https://pypi.org/project/unhoard-cli/`) — installs CLI command `unhoard`
 
-## Working Rules
-1. **Never commit secrets or personal state:** Keep `~/.config/unhoard/notion.env`, `~/.config/unhoard/config.toml`, OpenMail env files, and `~/.local/state/unhoard/bookmarks.sqlite3` strictly outside Git. Never print API keys in logs or stdout.
-2. **Safe Notion write-back only:** Only write to the existing **`Done Reading?`** (`Done` / `Pending`) and **`Tags`** (multi-select) properties in Notion so upstream bookmark exporters stay unaffected. Local review states (`deep_read`, `snoozed`, `archived`, `user_note`, `tldr`, `signal_score`) live exclusively in SQLite.
+---
+
+## Maintenance Loop: Track → Fix → Release
+
+Every bug fix or improvement follows this three-step lifecycle:
+
+### 1. Track
+- Log bugs, UX rough edges, and planned improvements as **GitHub Issues** on `deven367/unhoard` (`gh issue create` / `create_issue`) so work is traceable across sessions.
+- Keep [`docs/ACTIVE.md`](docs/ACTIVE.md) updated with the latest released version, active bugs/priorities, and next actions.
+
+### 2. Fix & Verify
+- Keep changes minimal, cohesive, and covered by regression tests in [`tests/test_core.py`](tests/test_core.py).
+- Before committing, run the full verification checklist:
+  1. **Unit & API tests:** `uv run pytest -q`
+  2. **Inline JS syntax check** (whenever `src/unhoard/static/index.html` changes): extract `<script>` and run `node --check`.
+  3. **Public-repo privacy audit:** verify zero personal emails, Notion database IDs, API tokens, Tailscale URLs, or hardcoded home paths entered tracked files.
+  4. **Local runtime verification:** restart `unhoard-web.service` (if installed) and verify `http://127.0.0.1:8765/api/stats` responds cleanly.
+- Reference the issue in the commit message (e.g. `fix: ... (#12)`).
+
+### 3. Release
+- Bump version in **both** [`pyproject.toml`](pyproject.toml) (`version = "X.Y.Z"`) and [`src/unhoard/__init__.py`](src/unhoard/__init__.py) (`__version__ = "X.Y.Z"`) using SemVer (`0.1.x` for bug fixes, `0.x.0` for new features).
+- Refresh lockfile (`uv sync --extra dev --extra transcribe`), update [`docs/ACTIVE.md`](docs/ACTIVE.md), and commit the release prep.
+- Build and inspect distributions before uploading:
+  ```bash
+  rm -rf dist && uv build
+  ```
+- Publish to PyPI (`uv publish dist/*` using a PyPI token supplied via private secret prompt, never stored in Git), then verify live:
+  ```bash
+  uvx --from "unhoard-cli==X.Y.Z" unhoard --help
+  ```
+- Create and push an annotated Git tag (`git tag -a vX.Y.Z -m "unhoard-cli vX.Y.Z" && git push origin main --tags`), create/update the GitHub release if appropriate, remove local `dist/`, and close resolved GitHub issues with the released version.
+
+---
+
+## Invariants & Safety Rules
+1. **Public repo — zero secrets or personal data:** Never commit `~/.config/unhoard/notion.env`, `~/.config/unhoard/config.toml`, OpenMail env files, or `~/.local/state/unhoard/bookmarks.sqlite3`. Never print API keys in logs or stdout.
+2. **Safe Notion write-back only:** Only write to the existing **`Done Reading?`** (`Done` / `Pending`) and **`Tags`** (multi-select) properties in Notion so upstream bookmark exporters stay unaffected. Local review states (`deep_read`, `snoozed`, `archived`, `user_note`, `tldr`, `signal_score`, `video_transcripts`) live exclusively in SQLite.
 3. **Email safety:** `unhoard digest` defaults to dry-run preview (`status = preview`). Only pass `--send` when explicitly sending, always with a per-date idempotency key (`unhoard-digest-YYYY-MM-DD`).
-4. **Verification:** Run `uv run pytest -q` after changes and validate any inline JS in `src/unhoard/static/index.html` with `node --check`.
+4. **Media & transcription:** Keep `<meta name="referrer" content="no-referrer">` and `rel="noopener noreferrer"` on external/media links (required for `video.twimg.com`). Load 16kHz PCM WAV via `wave` + `numpy` for `faster-whisper` rather than PyAV path decoding.
