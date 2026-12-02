@@ -16,6 +16,10 @@ digest_items = 4
 enrich_provider = "codex"
 enrich_model = "gpt-6.2-sol"
 
+# Auto-transcribe & summarize bookmarked videos longer than this threshold (minutes)
+long_video_minutes = 30
+whisper_model = "base.en"
+
 # Optional: OpenMail delivery for Fri-Sat-Sun push email digests
 # openmail_env = "~/.config/notion-mcp/openmail.env"
 # recipient_email = "you@example.com"

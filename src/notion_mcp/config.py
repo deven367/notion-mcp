@@ -57,6 +57,8 @@ class AppConfig:
     digest_items: int = 4
     enrich_provider: str = "codex"
     enrich_model: str = "gpt-6.2-sol"
+    long_video_minutes: int = 30
+    whisper_model: str = "base.en"
 
     @property
     def db_path(self) -> Path:
@@ -113,4 +115,6 @@ class AppConfig:
             digest_items=int(raw.get("digest_items", 4)),
             enrich_provider=str(raw.get("enrich_provider", "codex")),
             enrich_model=str(raw.get("enrich_model", "gpt-6.2-sol")),
+            long_video_minutes=int(raw.get("long_video_minutes", 30)),
+            whisper_model=str(raw.get("whisper_model", "base.en")),
         )

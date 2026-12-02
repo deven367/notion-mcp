@@ -14,6 +14,7 @@ from .config import AppConfig
 from .curation import generate_digest, get_or_create_daily_deck
 from .db import REVIEW_STATES, BookmarkStore
 from .notion_sync import NotionClient, sync_database
+from .video_summary import start_transcription_job
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -26,6 +27,12 @@ class TriageRequest(BaseModel):
 
 class NoteRequest(BaseModel):
     note: str
+
+
+class VideoTranscribeRequest(BaseModel):
+    video_url: str
+    duration_seconds: float | None = None
+    force: bool = False
 
 
 def create_app(config: AppConfig | None = None) -> FastAPI:
@@ -43,7 +50,9 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @app.get("/api/stats")
     def api_stats() -> dict[str, Any]:
-        return store.get_stats()
+        stats = store.get_stats()
+        stats["long_video_minutes"] = cfg.long_video_minutes
+        return stats
 
     @app.get("/api/daily")
     def api_daily(
@@ -146,6 +155,28 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         if not updated:
             raise HTTPException(status_code=404, detail="Bookmark not found")
         return {"ok": True, "bookmark": updated}
+
+    @app.post("/api/bookmarks/{page_id}/video/transcribe")
+    def api_video_transcribe(page_id: str, body: VideoTranscribeRequest) -> dict[str, Any]:
+        bm = store.get_bookmark(page_id)
+        if not bm:
+            raise HTTPException(status_code=404, detail="Bookmark not found")
+        record = start_transcription_job(
+            cfg,
+            store,
+            page_id=page_id,
+            video_url=body.video_url,
+            duration_seconds=body.duration_seconds,
+            force=body.force,
+        )
+        return {"ok": True, "transcript": record}
+
+    @app.get("/api/bookmarks/{page_id}/video/status")
+    def api_video_status(page_id: str) -> dict[str, Any]:
+        bm = store.get_bookmark(page_id)
+        if not bm:
+            raise HTTPException(status_code=404, detail="Bookmark not found")
+        return {"page_id": page_id, "video_transcripts": store.get_video_transcripts_for_page(page_id)}
 
     @app.post("/api/sync")
     def api_sync(max_blocks: int = Query(default=25, ge=1, le=200)) -> dict[str, Any]:

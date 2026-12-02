@@ -11,6 +11,7 @@ from .config import AppConfig
 from .curation import get_or_create_daily_deck
 from .db import REVIEW_STATES, BookmarkStore
 from .notion_sync import NotionClient, sync_database
+from .video_summary import bookmark_video_urls, process_video_for_bookmark
 
 mcp = MCPServer("notion-mcp")
 
@@ -44,6 +45,7 @@ def _compact_bookmark(b: dict[str, Any], *, include_full_text: bool = False) -> 
         out["plain_text"] = b.get("plain_text") or ""
         out["unfurled"] = b.get("unfurled") or {}
         out["media"] = b.get("media") or []
+        out["video_transcripts"] = b.get("video_transcripts") or {}
     return out
 
 
@@ -205,6 +207,26 @@ def sync_notion(max_block_fetches: int = 25) -> dict[str, Any]:
         }
     finally:
         client.close()
+        store.close()
+
+
+@mcp.tool()
+def transcribe_long_video(page_id: str, force: bool = False) -> dict[str, Any]:
+    """Check embedded video duration for a bookmark; if > 30 minutes (or force=True), transcribe locally and generate a structured summary with chapters."""
+    cfg, store = _open_store()
+    try:
+        bm = store.get_bookmark(page_id)
+        if not bm:
+            return {"error": f"Bookmark not found: {page_id}"}
+        urls = bookmark_video_urls(bm)
+        if not urls:
+            return {"error": "No video or YouTube link found on this bookmark"}
+        results = [
+            process_video_for_bookmark(cfg, store, page_id=page_id, video_url=u, force=force)
+            for u in urls
+        ]
+        return {"page_id": page_id, "results": results}
+    finally:
         store.close()
 
 

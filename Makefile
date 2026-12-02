@@ -1,7 +1,7 @@
-.PHONY: install test sync unfurl enrich serve digest-preview digest-send stats mcp
+.PHONY: install test sync unfurl enrich transcribe serve digest-preview digest-send stats mcp
 
 install:
-	uv sync --extra dev
+	uv sync --extra dev --extra transcribe
 
 test:
 	uv run pytest -q
@@ -20,6 +20,9 @@ enrich-opus:
 
 push-tags:
 	uv run notion-mcp push-tags
+
+transcribe:
+	uv run notion-mcp transcribe
 
 serve:
 	uv run notion-mcp serve --host 127.0.0.1 --port 8765

@@ -135,6 +135,22 @@ class BookmarkStore:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS video_transcripts (
+                video_url TEXT PRIMARY KEY,
+                page_id TEXT NOT NULL,
+                duration_seconds REAL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                status_detail TEXT NOT NULL DEFAULT '',
+                transcript TEXT NOT NULL DEFAULT '',
+                summary TEXT NOT NULL DEFAULT '',
+                key_points_json TEXT NOT NULL DEFAULT '[]',
+                chapters_json TEXT NOT NULL DEFAULT '[]',
+                whisper_model TEXT NOT NULL DEFAULT '',
+                summary_model TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_video_transcripts_page_id ON video_transcripts(page_id);
             """
         )
         self.conn.commit()
@@ -151,6 +167,91 @@ class BookmarkStore:
         row = self.conn.execute("SELECT value FROM sync_meta WHERE key = ?", (key,)).fetchone()
         return row["value"] if row else default
 
+    def _video_row_to_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["key_points"] = _loads(d.pop("key_points_json"), [])
+        d["chapters"] = _loads(d.pop("chapters_json"), [])
+        return d
+
+    def get_video_transcript(self, video_url: str) -> dict[str, Any] | None:
+        row = self.conn.execute(
+            "SELECT * FROM video_transcripts WHERE video_url = ?",
+            (video_url,),
+        ).fetchone()
+        return self._video_row_to_dict(row) if row else None
+
+    def get_video_transcripts_for_page(self, page_id: str) -> dict[str, dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM video_transcripts WHERE page_id = ?",
+            (page_id,),
+        ).fetchall()
+        return {r["video_url"]: self._video_row_to_dict(r) for r in rows}
+
+    def upsert_video_transcript(
+        self,
+        *,
+        video_url: str,
+        page_id: str,
+        status: str,
+        status_detail: str = "",
+        duration_seconds: float | None = None,
+        transcript: str | None = None,
+        summary: str | None = None,
+        key_points: list[str] | None = None,
+        chapters: list[dict[str, Any]] | None = None,
+        whisper_model: str | None = None,
+        summary_model: str | None = None,
+    ) -> dict[str, Any]:
+        existing = self.get_video_transcript(video_url)
+        now = utc_now()
+        dur = duration_seconds if duration_seconds is not None else (existing["duration_seconds"] if existing else None)
+        tr = transcript if transcript is not None else (existing["transcript"] if existing else "")
+        sm = summary if summary is not None else (existing["summary"] if existing else "")
+        kp = key_points if key_points is not None else (existing["key_points"] if existing else [])
+        ch = chapters if chapters is not None else (existing["chapters"] if existing else [])
+        wm = whisper_model if whisper_model is not None else (existing["whisper_model"] if existing else "")
+        smod = summary_model if summary_model is not None else (existing["summary_model"] if existing else "")
+
+        with self.conn:
+            self.conn.execute(
+                """
+                INSERT INTO video_transcripts(
+                    video_url, page_id, duration_seconds, status, status_detail,
+                    transcript, summary, key_points_json, chapters_json,
+                    whisper_model, summary_model, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(video_url) DO UPDATE SET
+                    page_id=excluded.page_id,
+                    duration_seconds=excluded.duration_seconds,
+                    status=excluded.status,
+                    status_detail=excluded.status_detail,
+                    transcript=excluded.transcript,
+                    summary=excluded.summary,
+                    key_points_json=excluded.key_points_json,
+                    chapters_json=excluded.chapters_json,
+                    whisper_model=excluded.whisper_model,
+                    summary_model=excluded.summary_model,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    video_url,
+                    page_id,
+                    dur,
+                    status,
+                    status_detail,
+                    tr,
+                    sm,
+                    _dumps(kp),
+                    _dumps(ch),
+                    wm,
+                    smod,
+                    now,
+                ),
+            )
+            if status == "done":
+                self._update_fts_for_page(page_id)
+        return self.get_video_transcript(video_url)  # type: ignore[return-value]
+
     def _row_to_dict(self, row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)
         d["notion_tags"] = _loads(d.pop("notion_tags_json"), [])
@@ -161,6 +262,7 @@ class BookmarkStore:
         d["key_takeaways"] = _loads(d.pop("key_takeaways_json"), [])
         d["tags"] = _loads(d.pop("tags_json"), [])
         d["display_title"] = d["clean_title"] or d["tweet_title"] or "(Untitled bookmark)"
+        d["video_transcripts"] = self.get_video_transcripts_for_page(d["page_id"])
         return d
 
     def _update_fts_for_page(self, page_id: str) -> None:
@@ -192,6 +294,19 @@ class BookmarkStore:
                 if meta.get("description"):
                     unfurl_bits.append(str(meta["description"])[:400])
         urls_text = (urls + " " + " ".join(unfurl_bits)).strip()
+        vrows = self.conn.execute(
+            "SELECT summary, transcript FROM video_transcripts WHERE page_id = ? AND status = 'done'",
+            (page_id,),
+        ).fetchall()
+        video_bits = []
+        for vr in vrows:
+            if vr["summary"]:
+                video_bits.append(vr["summary"])
+            if vr["transcript"]:
+                video_bits.append(vr["transcript"][:16000])
+        body_text = row["body_text"]
+        if video_bits:
+            body_text = (body_text + "\n\n" + "\n\n".join(video_bits)).strip()
         self.conn.execute(
             """
             INSERT INTO bookmarks_fts(
@@ -202,7 +317,7 @@ class BookmarkStore:
                 page_id,
                 row["title_text"],
                 row["tldr_text"],
-                row["body_text"],
+                body_text,
                 row["author_text"],
                 tags,
                 urls_text,

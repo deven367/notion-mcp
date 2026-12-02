@@ -137,6 +137,26 @@ def test_store_fts_daily_deck_and_digest(tmp_path: Path):
     )
     assert r.status_code == 200
     assert r.json()["bookmark"]["review_state"] == "deep_read"
+
+    # Video transcript persistence, FTS indexing, and status API work
+    vurl = "https://video.twimg.com/example-talk.mp4"
+    store.upsert_video_transcript(
+        video_url=vurl,
+        page_id="page-00",
+        status="done",
+        duration_seconds=3300.0,
+        transcript="[00:00] Quantum error correction and cognitive atrophy.",
+        summary="Talk on preventing skill atrophy while using AI assistants.",
+        key_points=["Stay hands-on on core derivations."],
+        chapters=[{"timestamp": "00:00", "seconds": 0, "title": "Intro", "takeaway": "Opening thesis"}],
+        whisper_model="faster-whisper:base.en",
+        summary_model="codex:gpt-6.2-sol",
+    )
+    st_resp = client.get("/api/bookmarks/page-00/video/status")
+    assert st_resp.status_code == 200
+    assert st_resp.json()["video_transcripts"][vurl]["status"] == "done"
+    hits_vid, _ = store.search_bookmarks(query="cognitive atrophy")
+    assert any(h["page_id"] == "page-00" for h in hits_vid)
     store.close()
 
 
@@ -173,5 +193,6 @@ def test_mcp_server_registers_expected_tools():
         "mark_bookmark",
         "get_vault_stats",
         "sync_notion",
+        "transcribe_long_video",
     } <= names
 

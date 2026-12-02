@@ -19,6 +19,7 @@ from .enrich import enrich_bookmarks, push_pending_tags
 from .mcp_server import run_mcp_server
 from .notion_sync import NotionClient, sync_database
 from .unfurl import unfurl_pending
+from .video_summary import bookmark_video_urls, process_video_for_bookmark
 from .web import create_app
 
 
@@ -218,6 +219,55 @@ def cmd_daily(args: argparse.Namespace) -> int:
         store.close()
 
 
+def cmd_transcribe(args: argparse.Namespace) -> int:
+    cfg = AppConfig.load(args.config)
+    store = BookmarkStore(cfg.db_path)
+    min_seconds = int((args.min_minutes if args.min_minutes is not None else cfg.long_video_minutes) * 60)
+    try:
+        if args.page_id:
+            bm = store.get_bookmark(args.page_id)
+            if not bm:
+                print(f"Bookmark not found: {args.page_id}", file=sys.stderr)
+                return 1
+            targets = [bm]
+        else:
+            rows = store.conn.execute(
+                "SELECT * FROM bookmarks WHERE blocks_fetched_at IS NOT NULL "
+                "AND (media_json LIKE '%\"video\"%' OR external_urls_json LIKE '%youtu%') "
+                "ORDER BY imported_at DESC"
+            ).fetchall()
+            targets = [store._row_to_dict(r) for r in rows]
+            if args.limit:
+                targets = targets[: args.limit]
+
+        results = []
+        for bm in targets:
+            for url in bookmark_video_urls(bm):
+                print(f"[transcribe] checking {bm['display_title'][:60]} ({url[:60]}...)", file=sys.stderr, flush=True)
+                rec = process_video_for_bookmark(
+                    cfg,
+                    store,
+                    page_id=bm["page_id"],
+                    video_url=url,
+                    force=args.force,
+                    min_seconds=min_seconds,
+                )
+                results.append(
+                    {
+                        "page_id": bm["page_id"],
+                        "title": bm["display_title"],
+                        "video_url": url,
+                        "status": rec["status"],
+                        "duration_seconds": rec["duration_seconds"],
+                        "status_detail": rec["status_detail"],
+                    }
+                )
+        print(json.dumps(results, indent=2))
+        return 0
+    finally:
+        store.close()
+
+
 def cmd_stats(args: argparse.Namespace) -> int:
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
@@ -284,6 +334,13 @@ def build_parser() -> argparse.ArgumentParser:
     dl.add_argument("--size", type=int, default=None)
     dl.add_argument("--reshuffle", action="store_true")
     dl.set_defaults(func=cmd_daily)
+
+    tr = sub.add_parser("transcribe", help="Transcribe and summarize bookmarked videos longer than 30 minutes")
+    tr.add_argument("--page-id", default=None, help="Transcribe a specific bookmark page ID")
+    tr.add_argument("--min-minutes", type=int, default=None, help="Minimum duration in minutes (default 30)")
+    tr.add_argument("--limit", type=int, default=None, help="Max bookmarks to inspect")
+    tr.add_argument("--force", action="store_true", help="Transcribe even if shorter than threshold or already cached")
+    tr.set_defaults(func=cmd_transcribe)
 
     st = sub.add_parser("stats", help="Show vault statistics")
     st.set_defaults(func=cmd_stats)

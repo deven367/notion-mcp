@@ -319,6 +319,105 @@
       background: #000;
       border: 1px solid var(--border);
     }
+    .video-controls-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .video-summary-slot {
+      width: 100%;
+    }
+    .video-summary-box {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--amber);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--text-body);
+    }
+    .video-summary-box.status-running {
+      border-left-color: var(--accent);
+      background: var(--surface-2);
+    }
+    .video-summary-box.status-error {
+      border-left-color: var(--red);
+    }
+    .video-summary-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .video-summary-label {
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--amber);
+      font-size: 11px;
+    }
+    .video-summary-box.status-running .video-summary-label { color: var(--accent); }
+    .video-summary-box.status-error .video-summary-label { color: var(--red); }
+    .video-chapters {
+      list-style: none;
+      margin: 10px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .video-chapters li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .chapter-ts {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+      flex-shrink: 0;
+    }
+    .transcript-details {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-soft);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .transcript-details summary {
+      cursor: pointer;
+      font-weight: 500;
+      color: var(--text);
+    }
+    .transcript-pre {
+      margin: 10px 0 0;
+      max-height: 300px;
+      overflow: auto;
+      white-space: pre-wrap;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--text-body);
+      background: var(--bg);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
 
     .note-box {
       margin-top: 18px;
@@ -431,10 +530,13 @@ const FONT_CYCLE = [
 const state = {
   tab: 'daily',
   stats: null,
+  longVideoMinutes: 30,
   daily: null,
   items: [],
   selectedIdx: 0,
   expanded: new Set(),
+  autoTriggeredVideos: new Set(),
+  videoPollers: new Map(),
   filters: { q: '', kind: 'all', review_state: 'all', tag: '', year: '', sort: 'imported_desc' },
   exploreTotal: 0,
   exploreOffset: 0,
@@ -465,6 +567,7 @@ async function api(path, opts = {}) {
 async function loadStats() {
   state.stats = await api('/api/stats');
   const s = state.stats;
+  if (s.long_video_minutes) state.longVideoMinutes = s.long_video_minutes;
   const cleared = (s.by_state.done || 0) + (s.by_state.archived || 0);
   const deep = s.by_state.deep_read || 0;
   document.getElementById('stats-pill').textContent =
@@ -586,7 +689,82 @@ function splitAuthorHeader(rawText) {
   return { authorName: '', authorHandle: '', body: (rawText || '').trim() };
 }
 
-function renderTweetNode(b, { isQuote = false, stepLabel = '' } = {}) {
+function formatDuration(sec) {
+  if (!sec || !isFinite(sec) || sec <= 0) return '';
+  const s = Math.round(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(r).padStart(2, '0')}s`;
+}
+
+function videoSummaryPanelHTML(pageId, url, rec, detectedSec) {
+  const minMin = state.longVideoMinutes || 30;
+  const dur = rec?.duration_seconds || detectedSec || 0;
+  const durStr = formatDuration(dur);
+
+  if (rec && (rec.status === 'probing' || rec.status === 'transcribing' || rec.status === 'summarizing')) {
+    return `
+      <div class="video-summary-box status-running">
+        <div class="video-summary-head">
+          <span class="video-summary-label">⏳ Transcribing & Summarizing${durStr ? ` · ${esc(durStr)}` : ''}</span>
+          <span>Auto rule: videos &gt;${minMin}m</span>
+        </div>
+        <div>${esc(rec.status_detail || 'Working in background…')}</div>
+      </div>`;
+  }
+
+  if (rec && rec.status === 'done') {
+    const wordCount = (rec.transcript || '').trim().split(/\s+/).filter(Boolean).length;
+    const points = (rec.key_points || []).length
+      ? `<ul class="takeaways">${rec.key_points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`
+      : '';
+    const chapters = (rec.chapters || []).length
+      ? `<ul class="video-chapters">${rec.chapters.map(c => `
+          <li>
+            <button type="button" class="chapter-ts" data-seek="${Number(c.seconds) || 0}" title="Jump video to ${esc(c.timestamp)}">${esc(c.timestamp)}</button>
+            <div><strong>${esc(c.title)}</strong>${c.takeaway ? ` — ${esc(c.takeaway)}` : ''}</div>
+          </li>`).join('')}</ul>`
+      : '';
+    return `
+      <div class="video-summary-box">
+        <div class="video-summary-head">
+          <span class="video-summary-label">Video Summary${durStr ? ` · ${esc(durStr)}` : ''}</span>
+          <span>${esc(rec.summary_model || '')}</span>
+        </div>
+        <div>${esc(rec.summary)}</div>
+        ${points}
+        ${chapters}
+        ${rec.transcript ? `
+          <details class="transcript-details">
+            <summary>Show full transcript (${wordCount.toLocaleString()} words · ${esc(rec.whisper_model || 'local')})</summary>
+            <pre class="transcript-pre">${esc(rec.transcript)}</pre>
+          </details>` : ''}
+      </div>`;
+  }
+
+  if (rec && rec.status === 'error') {
+    return `
+      <div class="video-summary-box status-error">
+        <div class="video-summary-head">
+          <span class="video-summary-label">Transcription failed</span>
+          <button type="button" class="btn-transcribe-video" data-page-id="${esc(pageId)}" data-video-url="${esc(url)}" data-force="true">Retry</button>
+        </div>
+        <div>${esc(rec.status_detail || 'Unknown error')}</div>
+      </div>`;
+  }
+
+  const label = dur > minMin * 60
+    ? `Long video (${durStr} &gt; ${minMin}m) — auto-transcribe &amp; summarize`
+    : (durStr ? `${durStr} · Auto-transcribes &amp; summarizes when &gt;${minMin}m` : `Videos &gt;${minMin}m auto-transcribe &amp; summarize`);
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);">
+      <span>⏱ ${label}</span>
+      <button type="button" class="btn-transcribe-video" data-page-id="${esc(pageId)}" data-video-url="${esc(url)}" data-force="true">Transcribe &amp; Summarize</button>
+    </div>`;
+}
+
+function renderTweetNode(b, { isQuote = false, stepLabel = '', bm = null } = {}) {
   const rawText = (b.text || '').trim();
   if (rawText === 'Bookmarked Replies') {
     return `<div class="thread-section-divider">Bookmarked Replies</div>`;
@@ -614,9 +792,9 @@ function renderTweetNode(b, { isQuote = false, stepLabel = '' } = {}) {
       ${images.map(img => `<a href="${esc(img.url)}" target="_blank" rel="noopener noreferrer"><img class="tweet-img" src="${esc(img.url)}" loading="lazy" referrerpolicy="no-referrer" alt="tweet figure"></a>`).join('')}
     </div>` : '';
 
-  const videoHtml = videos.map(v => renderVideoEmbed(v.url)).join('');
+  const videoHtml = videos.map(v => renderVideoEmbed(v.url, bm)).join('');
 
-  const quotesHtml = nestedBlocks.map(nb => renderTweetNode(nb, { isQuote: true })).join('');
+  const quotesHtml = nestedBlocks.map(nb => renderTweetNode(nb, { isQuote: true, bm })).join('');
 
   if (!headerHtml && !bodyHtml && !mediaHtml && !videoHtml && !quotesHtml) return '';
 
@@ -624,15 +802,26 @@ function renderTweetNode(b, { isQuote = false, stepLabel = '' } = {}) {
   return `<div class="${cls}">${headerHtml}${bodyHtml ? `<div class="tweet-body">${bodyHtml}</div>` : ''}${mediaHtml}${videoHtml}${quotesHtml}</div>`;
 }
 
-function renderVideoEmbed(url) {
+function renderVideoEmbed(url, bm) {
+  const pageId = bm ? bm.page_id : '';
+  const rec = (bm && bm.video_transcripts) ? bm.video_transcripts[url] : null;
   const isDirectVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url || '');
   const player = isDirectVideo
-    ? `<video class="tweet-video" controls preload="metadata" playsinline referrerpolicy="no-referrer" src="${esc(url)}"></video>`
+    ? `<video class="tweet-video" controls preload="metadata" playsinline referrerpolicy="no-referrer" data-page-id="${esc(pageId)}" data-video-url="${esc(url)}" src="${esc(url)}"></video>`
     : '';
-  return `<div class="tweet-video-wrap">${player}<a class="link-pill secondary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ Open video in new tab</a></div>`;
+  return `
+    <div class="tweet-video-wrap" data-video-url="${esc(url)}">
+      ${player}
+      <div class="video-controls-bar">
+        <a class="link-pill secondary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ Open video in new tab</a>
+      </div>
+      <div class="video-summary-slot" data-page-id="${esc(pageId)}" data-video-url="${esc(url)}">
+        ${videoSummaryPanelHTML(pageId, url, rec, null)}
+      </div>
+    </div>`;
 }
 
-function renderBlocks(blocks) {
+function renderBlocks(blocks, bm) {
   if (!blocks || !blocks.length) return '';
   const contentBlocks = blocks.filter(b =>
     (b.type === 'image' && b.url) ||
@@ -651,14 +840,28 @@ function renderBlocks(blocks) {
       return `<div class="tweet-media-grid single"><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer"><img class="tweet-img" src="${esc(b.url)}" loading="lazy" referrerpolicy="no-referrer" alt="tweet figure"></a></div>`;
     }
     if (b.type === 'video' && b.url) {
-      return renderVideoEmbed(b.url);
+      return renderVideoEmbed(b.url, bm);
     }
     const isDivider = (b.text || '').trim() === 'Bookmarked Replies';
     const stepLabel = (!isDivider && showSteps) ? `${++step} / ${tweetBlocks.length}` : '';
-    return renderTweetNode(b, { isQuote: false, stepLabel });
+    return renderTweetNode(b, { isQuote: false, stepLabel, bm });
   }).join('');
 
   return `<div class="thread-list">${html}</div>`;
+}
+
+function renderYouTubeSummarySlots(bm) {
+  const ytUrls = (bm.external_urls || []).filter(u => /(?:youtube\.com\/watch|youtu\.be\/)/i.test(u));
+  if (!ytUrls.length) return '';
+  return ytUrls.map(u => {
+    const rec = (bm.video_transcripts || {})[u] || null;
+    return `
+      <div class="tweet-video-wrap" style="margin-top:14px;" data-video-url="${esc(u)}">
+        <div class="video-summary-slot" data-page-id="${esc(bm.page_id)}" data-video-url="${esc(u)}">
+          ${videoSummaryPanelHTML(bm.page_id, u, rec, null)}
+        </div>
+      </div>`;
+  }).join('');
 }
 
 function primaryLink(bm) {
@@ -718,7 +921,8 @@ function cardHTML(bm, idx) {
     ${tags ? `<div class="tags-row">${tags}</div>` : ''}
 
     <div class="thread-reader ${isOpen ? 'open' : ''}">
-      ${renderBlocks(bm.raw_blocks) || `<div class="tweet-body">${formatBodyParagraphs(bm.plain_text || bm.tweet_title, [])}</div>`}
+      ${renderBlocks(bm.raw_blocks, bm) || `<div class="tweet-body">${formatBodyParagraphs(bm.plain_text || bm.tweet_title, [])}</div>`}
+      ${renderYouTubeSummarySlots(bm)}
       <div class="note-box">
         <input type="text" class="note-input" data-id="${esc(bm.page_id)}" placeholder="Add a personal takeaway or note (Enter to save)…" value="${esc(bm.user_note || '')}">
         <button class="save-note-btn" data-id="${esc(bm.page_id)}">Save note</button>
@@ -848,14 +1052,135 @@ async function saveNote(pageId, note) {
   toast('Note saved');
 }
 
+function updateVideoSlot(pageId, videoUrl, rec, detectedSec) {
+  const item = state.items.find(x => x.page_id === pageId);
+  if (item && rec) {
+    item.video_transcripts = item.video_transcripts || {};
+    item.video_transcripts[videoUrl] = rec;
+  }
+  document.querySelectorAll('.video-summary-slot').forEach(slot => {
+    if (slot.dataset.pageId === pageId && slot.dataset.videoUrl === videoUrl) {
+      slot.innerHTML = videoSummaryPanelHTML(pageId, videoUrl, rec, detectedSec);
+      bindVideoSlotEvents(slot);
+    }
+  });
+}
+
+function ensureVideoPolling(pageId) {
+  if (state.videoPollers.has(pageId)) return;
+  const timer = setInterval(async () => {
+    try {
+      const data = await api(`/api/bookmarks/${pageId}/video/status`);
+      const map = data.video_transcripts || {};
+      let stillActive = false;
+      for (const [url, rec] of Object.entries(map)) {
+        updateVideoSlot(pageId, url, rec, rec.duration_seconds);
+        if (rec.status === 'probing' || rec.status === 'transcribing' || rec.status === 'summarizing') {
+          stillActive = true;
+        }
+      }
+      if (!stillActive) {
+        clearInterval(timer);
+        state.videoPollers.delete(pageId);
+      }
+    } catch {
+      clearInterval(timer);
+      state.videoPollers.delete(pageId);
+    }
+  }, 3000);
+  state.videoPollers.set(pageId, timer);
+}
+
+async function triggerVideoTranscribe(pageId, videoUrl, { durationSeconds = null, force = false } = {}) {
+  try {
+    const res = await api(`/api/bookmarks/${pageId}/video/transcribe`, {
+      method: 'POST',
+      body: JSON.stringify({
+        video_url: videoUrl,
+        duration_seconds: durationSeconds,
+        force,
+      }),
+    });
+    updateVideoSlot(pageId, videoUrl, res.transcript, durationSeconds);
+    if (res.transcript && ['probing', 'transcribing', 'summarizing'].includes(res.transcript.status)) {
+      ensureVideoPolling(pageId);
+    }
+  } catch (e) {
+    toast('Could not start transcription: ' + e.message);
+  }
+}
+
+function bindVideoSlotEvents(root) {
+  root.querySelectorAll('.btn-transcribe-video').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const wrap = btn.closest('.tweet-video-wrap');
+      const vid = wrap ? wrap.querySelector('video.tweet-video') : null;
+      const dur = (vid && isFinite(vid.duration) && vid.duration > 0) ? vid.duration : null;
+      triggerVideoTranscribe(btn.dataset.pageId, btn.dataset.videoUrl, {
+        durationSeconds: dur,
+        force: btn.dataset.force === 'true',
+      });
+    });
+  });
+  root.querySelectorAll('.chapter-ts').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const wrap = btn.closest('.tweet-video-wrap');
+      const vid = wrap ? wrap.querySelector('video.tweet-video') : null;
+      const sec = Number(btn.dataset.seek) || 0;
+      if (vid) {
+        vid.currentTime = sec;
+        vid.play().catch(() => {});
+        vid.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  });
+}
+
 function bindEvents() {
   document.querySelectorAll('.card').forEach(el => {
     el.addEventListener('click', e => {
-      if (e.target.closest('button, a, input')) return;
+      if (e.target.closest('button, a, input, video, details, summary')) return;
       state.selectedIdx = Number(el.dataset.idx);
       render();
     });
   });
+  bindVideoSlotEvents(document);
+
+  document.querySelectorAll('video.tweet-video').forEach(vid => {
+    const pageId = vid.dataset.pageId;
+    const videoUrl = vid.dataset.videoUrl;
+    const checkDuration = () => {
+      const dur = vid.duration;
+      if (!isFinite(dur) || dur <= 0) return;
+      const item = state.items.find(x => x.page_id === pageId);
+      const rec = (item && item.video_transcripts) ? item.video_transcripts[videoUrl] : null;
+      const threshold = (state.longVideoMinutes || 30) * 60;
+      if (rec && ['probing', 'transcribing', 'summarizing'].includes(rec.status)) {
+        ensureVideoPolling(pageId);
+        return;
+      }
+      if (!rec && dur > threshold && !state.autoTriggeredVideos.has(videoUrl)) {
+        state.autoTriggeredVideos.add(videoUrl);
+        toast(`Long video (${formatDuration(dur)} > ${state.longVideoMinutes}m) — auto-transcribing & summarizing…`);
+        triggerVideoTranscribe(pageId, videoUrl, { durationSeconds: dur, force: false });
+      } else if (!rec) {
+        updateVideoSlot(pageId, videoUrl, null, dur);
+      }
+    };
+    vid.addEventListener('loadedmetadata', checkDuration);
+    if (vid.readyState >= 1) checkDuration();
+  });
+
+  // Resume polling for any already-running video jobs on expanded cards
+  for (const item of state.items) {
+    for (const rec of Object.values(item.video_transcripts || {})) {
+      if (['probing', 'transcribing', 'summarizing'].includes(rec.status)) {
+        ensureVideoPolling(item.page_id);
+      }
+    }
+  }
   document.querySelectorAll('[data-act]').forEach(btn => {
     btn.addEventListener('click', () => triage(btn.dataset.id, btn.dataset.act));
   });

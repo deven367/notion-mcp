@@ -21,6 +21,7 @@ Notion's API rate-limits recursive block reads (~3 req/sec) and its built-in sea
 - **Python 3.11+** and **[`uv`](https://docs.astral.sh/uv/)**
 - A **Notion** database of exported Twitter/X bookmarks (tested with Tweetsmash's default schema)
 - **Optional (for AI TL;DRs & auto-tagging):** either the [Codex CLI](https://github.com/openai/codex) (`codex`) or [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (`claude`)
+- **Optional (for >30 min video transcription & summaries):** `ffmpeg` / `ffprobe` (plus `yt-dlp` for YouTube captions) and `uv sync --extra transcribe` (`faster-whisper`)
 - **Optional (for weekend push email digests):** [OpenMail CLI](https://openmail.sh/) (`openmail`)
 
 ---
@@ -118,6 +119,15 @@ make serve
 
 Use the **`Aa`** button in the top bar to switch reader typography between **Sans** (`Inter`), **Serif** (`Newsreader`), and **Quattro** (`iA Writer Quattro`), and **`◐`** to toggle Light/Dark mode.
 
+### Long Video Auto-Transcription & Summaries (> 30 min)
+
+Whenever you expand a post containing an embedded video longer than **30 minutes** (configurable via `long_video_minutes` in `config.toml`), the dashboard automatically extracts audio via `ffmpeg`, transcribes locally with `faster-whisper` (or grabs YouTube captions via `yt-dlp`), and generates an executive summary, key takeaways, and **clickable timestamped chapters** that seek the inline video player. Results are cached in SQLite and indexed in FTS5. You can also run batch transcription from the CLI:
+
+```bash
+uv sync --extra transcribe
+uv run notion-mcp transcribe
+```
+
 ---
 
 ## Connecting the MCP Server
@@ -146,6 +156,7 @@ Point any stdio MCP client (Claude Code, Codex, Antigravity, Cursor, etc.) at th
 | `mark_bookmark` | Update triage state (`unread`/`done`/`deep_read`/`snoozed`/`archived`) + note, optionally syncing `Done Reading?` to Notion |
 | `get_vault_stats` | Counts by status, kind, year, top tags, and top authors |
 | `sync_notion` | Run an incremental Notion sync on demand |
+| `transcribe_long_video` | Probe video duration and transcribe + summarize videos >30 min (or with `force=True`) |
 
 ---
 
