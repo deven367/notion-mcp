@@ -3,11 +3,31 @@ requires = ["hatchling>=1.25.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "unhoard"
+name = "unhoard-cli"
 version = "0.1.0"
-description = "Readwise-style bookmark triage dashboard, Fri-Sat-Sun push email digest, and MCP server for Notion Tweetsmash bookmarks"
+description = "Unhoard your Notion Twitter/X bookmarks — Readwise-style daily review dashboard, Fri-Sat-Sun push email digest, >30m video summaries, and local MCP server"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [
+    { name = "deven367" },
+]
+keywords = ["notion", "bookmarks", "twitter", "mcp", "readwise", "tweetsmash", "digest", "whisper"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Utilities",
+]
 dependencies = [
     "fastapi>=0.115.0",
     "httpx>=0.27.0",
@@ -23,11 +43,19 @@ transcribe = [
     "faster-whisper>=1.1.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/deven367/unhoard"
+Repository = "https://github.com/deven367/unhoard"
+Issues = "https://github.com/deven367/unhoard/issues"
+
 [project.scripts]
 unhoard = "unhoard.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/unhoard"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["docs/screenshots"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

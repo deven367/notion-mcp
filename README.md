@@ -11,16 +11,16 @@ Turn an overgrown Notion Twitter/X bookmarks database (exported via [Tweetsmash]
 ## Screenshots
 
 ### Daily Review (Light Mode)
-![Daily Review Dashboard](docs/screenshots/daily-review.png)
+![Daily Review Dashboard](https://raw.githubusercontent.com/deven367/unhoard/main/docs/screenshots/daily-review.png)
 
 ### Expanded Thread Reader
-![Expanded Thread Reader](docs/screenshots/thread-reader.png)
+![Expanded Thread Reader](https://raw.githubusercontent.com/deven367/unhoard/main/docs/screenshots/thread-reader.png)
 
 ### Explore Vault (Dark Mode & Instant FTS5 Search)
-![Explore Vault in Dark Mode](docs/screenshots/explore-dark.png)
+![Explore Vault in Dark Mode](https://raw.githubusercontent.com/deven367/unhoard/main/docs/screenshots/explore-dark.png)
 
 ### Weekend Push Email Digest Preview
-![Weekend Digest Email Preview](docs/screenshots/digest-preview.png)
+![Weekend Digest Email Preview](https://raw.githubusercontent.com/deven367/unhoard/main/docs/screenshots/digest-preview.png)
 
 ---
 
@@ -56,12 +56,26 @@ Notion's API rate-limits recursive block reads (~3 req/sec) and its built-in sea
                                       ^^^^^^^^^^^^ 32 hex chars
    ```
 
-### 2. Clone & Install
+### 2. Install
+
+**From PyPI (recommended):**
+
+```bash
+# With uv (recommended)
+uv tool install unhoard-cli
+# Or with local Whisper transcription for >30m videos:
+uv tool install "unhoard-cli[transcribe]"
+
+# Or with pip
+pip install unhoard-cli
+```
+
+**Or from source:**
 
 ```bash
 git clone https://github.com/deven367/unhoard.git
 cd unhoard
-uv sync --extra dev
+uv sync --extra dev --extra transcribe
 uv run pytest -q
 ```
 
