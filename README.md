@@ -8,6 +8,22 @@ Turn an overgrown Notion Twitter/X bookmarks database (exported via [Tweetsmash]
 
 ---
 
+## Screenshots
+
+### Daily Review (Light Mode)
+![Daily Review Dashboard](docs/screenshots/daily-review.png)
+
+### Expanded Thread Reader
+![Expanded Thread Reader](docs/screenshots/thread-reader.png)
+
+### Explore Vault (Dark Mode & Instant FTS5 Search)
+![Explore Vault in Dark Mode](docs/screenshots/explore-dark.png)
+
+### Weekend Push Email Digest Preview
+![Weekend Digest Email Preview](docs/screenshots/digest-preview.png)
+
+---
+
 ## Why a Local SQLite Cache?
 
 Notion's API rate-limits recursive block reads (~3 req/sec) and its built-in search doesn't index nested callout blocks well. `notion-mcp` syncs your Notion database and nested Tweetsmash callout trees **once** into a local SQLite + FTS5 database (`~/.local/state/notion-mcp/bookmarks.sqlite3`), then runs incremental syncs for new saves.
