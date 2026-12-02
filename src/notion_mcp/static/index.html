@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>Vault · Daily Bookmark Review</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -306,6 +307,17 @@
     }
     .tweet-video-wrap {
       margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .tweet-video {
+      width: 100%;
+      max-height: 440px;
+      border-radius: 8px;
+      background: #000;
+      border: 1px solid var(--border);
     }
 
     .note-box {
@@ -526,13 +538,13 @@ function linkifyLine(escapedText, links) {
     if (target.length >= 4 && out.includes(target)) {
       out = out.replace(
         target,
-        putSlot(`<a href="${esc(lk.url)}" target="_blank" rel="noopener">${target}</a>`)
+        putSlot(`<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${target}</a>`)
       );
     }
   }
   // Linkify any remaining bare https:// URLs
   out = out.replace(/(^|[\s(])(https?:\/\/[^\s<)\u0000]+)/g, (_, pre, url) =>
-    `${pre}${putSlot(`<a href="${url}" target="_blank" rel="noopener">${url.replace(/^https?:\/\/(www\.)?/, '')}</a>`)}`
+    `${pre}${putSlot(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url.replace(/^https?:\/\/(www\.)?/, '')}</a>`)}`
   );
   return out.replace(/\u0000L(\d+)\u0000/g, (_, i) => slots[Number(i)]);
 }
@@ -599,12 +611,10 @@ function renderTweetNode(b, { isQuote = false, stepLabel = '' } = {}) {
 
   const mediaHtml = images.length ? `
     <div class="tweet-media-grid ${images.length === 1 ? 'single' : ''}">
-      ${images.map(img => `<a href="${esc(img.url)}" target="_blank" rel="noopener"><img class="tweet-img" src="${esc(img.url)}" loading="lazy" alt="tweet figure"></a>`).join('')}
+      ${images.map(img => `<a href="${esc(img.url)}" target="_blank" rel="noopener noreferrer"><img class="tweet-img" src="${esc(img.url)}" loading="lazy" referrerpolicy="no-referrer" alt="tweet figure"></a>`).join('')}
     </div>` : '';
 
-  const videoHtml = videos.map(v =>
-    `<div class="tweet-video-wrap"><a class="link-pill secondary" href="${esc(v.url)}" target="_blank" rel="noopener">▶ Watch embedded video</a></div>`
-  ).join('');
+  const videoHtml = videos.map(v => renderVideoEmbed(v.url)).join('');
 
   const quotesHtml = nestedBlocks.map(nb => renderTweetNode(nb, { isQuote: true })).join('');
 
@@ -612,6 +622,14 @@ function renderTweetNode(b, { isQuote = false, stepLabel = '' } = {}) {
 
   const cls = isQuote ? 'tweet-quote' : 'tweet-item';
   return `<div class="${cls}">${headerHtml}${bodyHtml ? `<div class="tweet-body">${bodyHtml}</div>` : ''}${mediaHtml}${videoHtml}${quotesHtml}</div>`;
+}
+
+function renderVideoEmbed(url) {
+  const isDirectVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url || '');
+  const player = isDirectVideo
+    ? `<video class="tweet-video" controls preload="metadata" playsinline referrerpolicy="no-referrer" src="${esc(url)}"></video>`
+    : '';
+  return `<div class="tweet-video-wrap">${player}<a class="link-pill secondary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ Open video in new tab</a></div>`;
 }
 
 function renderBlocks(blocks) {
@@ -630,10 +648,10 @@ function renderBlocks(blocks) {
 
   const html = contentBlocks.map(b => {
     if (b.type === 'image' && b.url) {
-      return `<div class="tweet-media-grid single"><a href="${esc(b.url)}" target="_blank" rel="noopener"><img class="tweet-img" src="${esc(b.url)}" loading="lazy" alt="tweet figure"></a></div>`;
+      return `<div class="tweet-media-grid single"><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer"><img class="tweet-img" src="${esc(b.url)}" loading="lazy" referrerpolicy="no-referrer" alt="tweet figure"></a></div>`;
     }
     if (b.type === 'video' && b.url) {
-      return `<div class="tweet-video-wrap"><a class="link-pill secondary" href="${esc(b.url)}" target="_blank" rel="noopener">▶ Watch embedded video</a></div>`;
+      return renderVideoEmbed(b.url);
     }
     const isDivider = (b.text || '').trim() === 'Bookmarked Replies';
     const stepLabel = (!isDivider && showSteps) ? `${++step} / ${tweetBlocks.length}` : '';
@@ -661,7 +679,7 @@ function cardHTML(bm, idx) {
     const meta = (bm.unfurled || {})[u] || {};
     let label = meta.title || u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 52);
     if (meta.stars) label += ` (${meta.stars.toLocaleString()}★)`;
-    return `<a class="link-pill" href="${esc(u)}" target="_blank" rel="noopener">↗ ${esc(label)}</a>`;
+    return `<a class="link-pill" href="${esc(u)}" target="_blank" rel="noopener noreferrer">↗ ${esc(label)}</a>`;
   }).join('');
 
   const takeaways = (bm.key_takeaways || []).length
@@ -688,13 +706,13 @@ function cardHTML(bm, idx) {
       <div><strong>${esc(bm.author || 'Unknown')}</strong> ${esc(bm.author_handle || '')} · ${esc(posted)}</div>
     </div>
 
-    <h3 class="card-title"><a href="${esc(primaryLink(bm))}" target="_blank" rel="noopener">${esc(bm.display_title)}</a></h3>
+    <h3 class="card-title"><a href="${esc(primaryLink(bm))}" target="_blank" rel="noopener noreferrer">${esc(bm.display_title)}</a></h3>
     ${tldr}
 
     <div class="links-row">
       ${extLinks}
-      ${bm.tweet_url ? `<a class="link-pill secondary" href="${esc(bm.tweet_url)}" target="_blank" rel="noopener">Original Tweet</a>` : ''}
-      ${bm.notion_url ? `<a class="link-pill secondary" href="${esc(bm.notion_url)}" target="_blank" rel="noopener">Notion</a>` : ''}
+      ${bm.tweet_url ? `<a class="link-pill secondary" href="${esc(bm.tweet_url)}" target="_blank" rel="noopener noreferrer">Original Tweet</a>` : ''}
+      ${bm.notion_url ? `<a class="link-pill secondary" href="${esc(bm.notion_url)}" target="_blank" rel="noopener noreferrer">Notion</a>` : ''}
     </div>
 
     ${tags ? `<div class="tags-row">${tags}</div>` : ''}
@@ -969,8 +987,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === 's') triage(cur.page_id, 'deep_read');
   else if (e.key === 'z') triage(cur.page_id, 'snoozed');
   else if (e.key === 'x') triage(cur.page_id, 'archived');
-  else if (e.key === 'o') window.open(primaryLink(cur), '_blank');
-  else if (e.key === 't' && cur.tweet_url) window.open(cur.tweet_url, '_blank');
+  else if (e.key === 'o') window.open(primaryLink(cur), '_blank', 'noopener,noreferrer');
+  else if (e.key === 't' && cur.tweet_url) window.open(cur.tweet_url, '_blank', 'noopener,noreferrer');
   else if (e.key === ' ') {
     e.preventDefault();
     if (state.expanded.has(cur.page_id)) state.expanded.delete(cur.page_id);
