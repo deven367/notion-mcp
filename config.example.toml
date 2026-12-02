@@ -1,7 +1,7 @@
-# Copy to ~/.config/notion-mcp/config.toml (chmod 600) or run `uv run notion-mcp init`
+# Copy to ~/.config/unhoard/config.toml (chmod 600) or run `uv run unhoard init`
 
-notion_env = "~/.config/notion-mcp/notion.env"
-state_dir = "~/.local/state/notion-mcp"
+notion_env = "~/.config/unhoard/notion.env"
+state_dir = "~/.local/state/unhoard"
 dashboard_url = "http://127.0.0.1:8765"
 
 # Number of cards in your daily Readwise-style review deck
@@ -21,5 +21,5 @@ long_video_minutes = 30
 whisper_model = "base.en"
 
 # Optional: OpenMail delivery for Fri-Sat-Sun push email digests
-# openmail_env = "~/.config/notion-mcp/openmail.env"
+# openmail_env = "~/.config/unhoard/openmail.env"
 # recipient_email = "you@example.com"

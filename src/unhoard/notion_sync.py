@@ -13,7 +13,7 @@ import httpx
 
 from .db import BookmarkStore, utc_now
 
-LOG = logging.getLogger("notion_mcp.sync")
+LOG = logging.getLogger("unhoard.sync")
 NOTION_BASE = "https://api.notion.com/v1"
 NOTION_VERSION = "2022-06-28"
 

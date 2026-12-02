@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "notion-mcp"
+name = "unhoard"
 version = "0.1.0"
 description = "Readwise-style bookmark triage dashboard, Fri-Sat-Sun push email digest, and MCP server for Notion Tweetsmash bookmarks"
 readme = "README.md"
@@ -24,10 +24,10 @@ transcribe = [
 ]
 
 [project.scripts]
-notion-mcp = "notion_mcp.cli:main"
+unhoard = "unhoard.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/notion_mcp"]
+packages = ["src/unhoard"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

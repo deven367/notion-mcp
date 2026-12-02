@@ -1,4 +1,4 @@
-"""Unit & API tests for notion-mcp."""
+"""Unit & API tests for unhoard."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from notion_mcp.config import AppConfig
-from notion_mcp.curation import generate_digest, get_or_create_daily_deck
-from notion_mcp.db import BookmarkStore
-from notion_mcp.notion_sync import parse_notion_row, simplify_block_tree
-from notion_mcp.web import create_app
+from unhoard.config import AppConfig
+from unhoard.curation import generate_digest, get_or_create_daily_deck
+from unhoard.db import BookmarkStore
+from unhoard.notion_sync import parse_notion_row, simplify_block_tree
+from unhoard.web import create_app
 
 
 def _sample_blocks():
@@ -182,7 +182,7 @@ def test_parse_notion_row_handles_empty_optional_fields():
 
 
 def test_mcp_server_registers_expected_tools():
-    from notion_mcp.mcp_server import mcp
+    from unhoard.mcp_server import mcp
 
     names = {t.name for t in mcp._tool_manager.list_tools()}
     assert {

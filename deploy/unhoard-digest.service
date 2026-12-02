@@ -1,0 +1,10 @@
+[Unit]
+Description=unhoard Fri-Sat-Sun Bookmark Email Digest
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Adjust WorkingDirectory, ExecStart, and PATH to match where you installed unhoard, openmail, and codex/claude
+WorkingDirectory=%h/projects/unhoard
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=%h/projects/unhoard/.venv/bin/unhoard digest --sync-first --send

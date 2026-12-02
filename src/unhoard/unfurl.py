@@ -14,7 +14,7 @@ import httpx
 
 from .db import BookmarkStore
 
-LOG = logging.getLogger("notion_mcp.unfurl")
+LOG = logging.getLogger("unhoard.unfurl")
 
 ARXIV_RE = re.compile(r"arxiv\.org/(?:abs|pdf|html)/([0-9]{4}\.[0-9]{4,5}(?:v\d+)?)", re.I)
 HF_PAPER_RE = re.compile(r"huggingface\.co/papers/([0-9]{4}\.[0-9]{4,5})", re.I)
@@ -130,7 +130,7 @@ def unfurl_pending(
         result: dict[str, Any] = {}
         with httpx.Client(
             timeout=8.0,
-            headers={"User-Agent": "notion-mcp/0.1 (bookmark metadata fetcher)"},
+            headers={"User-Agent": "unhoard/0.1 (bookmark metadata fetcher)"},
         ) as client:
             for u in urls:
                 result[u] = unfurl_url(u, client)

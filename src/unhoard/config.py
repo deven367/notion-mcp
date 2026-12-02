@@ -8,7 +8,7 @@ from pathlib import Path
 import stat
 import tomllib
 
-DEFAULT_CONFIG_PATH = Path("~/.config/notion-mcp/config.toml")
+DEFAULT_CONFIG_PATH = Path("~/.config/unhoard/config.toml")
 
 
 def load_env_file(path: Path) -> dict[str, str]:
@@ -96,10 +96,10 @@ class AppConfig:
 
     @classmethod
     def load(cls, path: Path | str | None = None) -> "AppConfig":
-        cfg_path = Path(path or os.environ.get("NOTION_MCP_CONFIG") or DEFAULT_CONFIG_PATH).expanduser().resolve()
+        cfg_path = Path(path or os.environ.get("UNHOARD_CONFIG") or DEFAULT_CONFIG_PATH).expanduser().resolve()
         if not cfg_path.exists():
             raise FileNotFoundError(
-                f"Config file not found at {cfg_path}. Run `notion-mcp init` or set NOTION_MCP_CONFIG."
+                f"Config file not found at {cfg_path}. Run `unhoard init` or set UNHOARD_CONFIG."
             )
         with cfg_path.open("rb") as f:
             raw = tomllib.load(f)
@@ -107,7 +107,7 @@ class AppConfig:
         openmail_path = Path(openmail_raw).expanduser().resolve() if openmail_raw else None
         return cls(
             notion_env=Path(raw["notion_env"]).expanduser().resolve(),
-            state_dir=Path(raw.get("state_dir", "~/.local/state/notion-mcp")).expanduser().resolve(),
+            state_dir=Path(raw.get("state_dir", "~/.local/state/unhoard")).expanduser().resolve(),
             openmail_env=openmail_path,
             recipient_email=str(raw.get("recipient_email", "")).strip(),
             dashboard_url=raw.get("dashboard_url", "http://127.0.0.1:8765").rstrip("/"),

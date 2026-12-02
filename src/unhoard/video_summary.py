@@ -18,7 +18,7 @@ import wave
 from .config import AppConfig
 from .db import BookmarkStore
 
-LOG = logging.getLogger("notion_mcp.video")
+LOG = logging.getLogger("unhoard.video")
 
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
 
@@ -296,7 +296,7 @@ def transcribe_video_url(
     status_cb=None,
 ) -> tuple[str, str]:
     """Return (timestamped_transcript, engine_label)."""
-    with tempfile.TemporaryDirectory(prefix="notion-mcp-video-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="unhoard-video-") as tmp:
         tmp_dir = Path(tmp)
 
         if is_youtube_url(video_url):
@@ -396,7 +396,7 @@ def summarize_transcript(
         f"TRANSCRIPT:\n{excerpt}"
     )
 
-    with tempfile.TemporaryDirectory(prefix="notion-mcp-vsum-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="unhoard-vsum-") as tmp:
         tmp_path = Path(tmp)
         schema_path = tmp_path / "schema.json"
         schema_path.write_text(json.dumps(SUMMARY_JSON_SCHEMA), encoding="utf-8")

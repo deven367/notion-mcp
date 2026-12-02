@@ -1,4 +1,4 @@
-"""FastAPI Readwise-style local triage dashboard for notion-mcp."""
+"""FastAPI Readwise-style local triage dashboard for unhoard."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     cfg = config or AppConfig.load()
     store = BookmarkStore(cfg.db_path)
 
-    app = FastAPI(title="notion-mcp Readwise Dashboard", version="0.1.0")
+    app = FastAPI(title="unhoard Readwise Dashboard", version="0.1.0")
     app.state.config = cfg
     app.state.store = store
 

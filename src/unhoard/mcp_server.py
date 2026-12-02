@@ -13,7 +13,7 @@ from .db import REVIEW_STATES, BookmarkStore
 from .notion_sync import NotionClient, sync_database
 from .video_summary import bookmark_video_urls, process_video_for_bookmark
 
-mcp = MCPServer("notion-mcp")
+mcp = MCPServer("unhoard")
 
 
 def _open_store() -> tuple[AppConfig, BookmarkStore]:

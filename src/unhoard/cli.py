@@ -1,4 +1,4 @@
-"""Command-line interface for notion-mcp."""
+"""Command-line interface for unhoard."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(
                 f'notion_env = "{env_path}"\n'
-                'state_dir = "~/.local/state/notion-mcp"\n'
+                'state_dir = "~/.local/state/unhoard"\n'
                 'dashboard_url = "http://127.0.0.1:8765"\n'
                 "daily_deck_size = 5\n"
                 "digest_items = 4\n"
@@ -63,7 +63,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                 'enrich_model = "gpt-6.2-sol"\n'
                 "\n"
                 "# Optional: uncomment for Fri-Sat-Sun push email digests via OpenMail\n"
-                '# openmail_env = "~/.config/notion-mcp/openmail.env"\n'
+                '# openmail_env = "~/.config/unhoard/openmail.env"\n'
                 '# recipient_email = "you@example.com"\n'
             )
         print(f"Created {cfg_path} (mode 0600)")
@@ -73,8 +73,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     print("\nNext steps:")
     print(f"  1. Add NOTION_API_KEY and NOTION_DATABASE_ID to {env_path}")
     print("  2. Share your Notion database with your integration (··· -> Connections)")
-    print("  3. Run: notion-mcp sync --limit 30 && notion-mcp unfurl && notion-mcp enrich")
-    print("  4. Run: notion-mcp serve")
+    print("  3. Run: unhoard sync --limit 30 && unhoard unfurl && unhoard enrich")
+    print("  4. Run: unhoard serve")
     return 0
 
 
@@ -291,13 +291,13 @@ def cmd_mcp(_args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="notion-mcp", description="Notion Tweetsmash Readwise dashboard, weekend digest & MCP server")
-    p.add_argument("--config", default=None, help="Path to config.toml (default ~/.config/notion-mcp/config.toml)")
+    p = argparse.ArgumentParser(prog="unhoard", description="Notion Tweetsmash Readwise dashboard, weekend digest & MCP server")
+    p.add_argument("--config", default=None, help="Path to config.toml (default ~/.config/unhoard/config.toml)")
     p.add_argument("-v", "--verbose", action="store_true")
 
     sub = p.add_subparsers(dest="command", required=True)
 
-    ini = sub.add_parser("init", help="Create private config.toml and notion.env templates in ~/.config/notion-mcp/")
+    ini = sub.add_parser("init", help="Create private config.toml and notion.env templates in ~/.config/unhoard/")
     ini.add_argument("--force", action="store_true", help="Overwrite existing config files")
     ini.set_defaults(func=cmd_init)
 

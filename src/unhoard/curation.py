@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 from .config import AppConfig
 from .db import BookmarkStore
 
-LOG = logging.getLogger("notion_mcp.curation")
+LOG = logging.getLogger("unhoard.curation")
 
 WEEKEND_THEMES = {
     4: ("Friday Warmup", "Fresh saves & quick high-signal hits to kick off the weekend"),
@@ -515,7 +515,7 @@ def generate_digest(
     md_path.write_text(md_body, encoding="utf-8")
 
     all_ids = [b["page_id"] for b in picks] + ([spotlight["page_id"]] if spotlight else [])
-    idem_key = f"notion-bookmark-digest-{stamp}"
+    idem_key = f"unhoard-digest-{stamp}"
     status = "preview"
     receipt_id = None
 

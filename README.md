@@ -1,10 +1,10 @@
-# notion-mcp
+# unhoard
 
 Turn an overgrown Notion Twitter/X bookmarks database (exported via [Tweetsmash](https://www.tweetsmash.com/) or similar) into something you can actually keep up with:
 
 1. **Readwise-style Daily Review Dashboard** — a calm, keyboard-driven local web UI showing a capped **5-card daily deck** (2 Fresh + 2 Vault Gems + 1 Wildcard), full thread & nested quote-tweet reader, Deep Read queue, and instant full-text search across your entire backlog.
 2. **Weekend Push Email Digest (Fri–Sat–Sun)** — a short, Outlook-safe HTML brief curated from your unread vault so you steadily chip away at papers, repos, and threads without opening another app.
-3. **Local MCP Server (`notion-mcp`)** — exposes your synced, enriched bookmark vault to coding agents (Claude Code, Codex, Antigravity, Cursor, etc.) so you can ask *"what did I bookmark about X?"* on demand.
+3. **Local MCP Server (`unhoard`)** — exposes your synced, enriched bookmark vault to coding agents (Claude Code, Codex, Antigravity, Cursor, etc.) so you can ask *"what did I bookmark about X?"* on demand.
 
 ---
 
@@ -26,9 +26,9 @@ Turn an overgrown Notion Twitter/X bookmarks database (exported via [Tweetsmash]
 
 ## Why a Local SQLite Cache?
 
-Notion's API rate-limits recursive block reads (~3 req/sec) and its built-in search doesn't index nested callout blocks well. `notion-mcp` syncs your Notion database and nested Tweetsmash callout trees **once** into a local SQLite + FTS5 database (`~/.local/state/notion-mcp/bookmarks.sqlite3`), then runs incremental syncs for new saves.
+Notion's API rate-limits recursive block reads (~3 req/sec) and its built-in search doesn't index nested callout blocks well. `unhoard` syncs your Notion database and nested Tweetsmash callout trees **once** into a local SQLite + FTS5 database (`~/.local/state/unhoard/bookmarks.sqlite3`), then runs incremental syncs for new saves.
 
-**Safe Notion write-back:** `notion-mcp` only ever writes to two existing Notion columns—**`Done Reading?`** (`Done` / `Pending`) and **`Tags`** (multi-select)—so your bookmark exporter never breaks. Local review states (`Deep Read`, `Snooze`, `Archived`), TL;DRs, signal scores, and personal notes live in SQLite.
+**Safe Notion write-back:** `unhoard` only ever writes to two existing Notion columns—**`Done Reading?`** (`Done` / `Pending`) and **`Tags`** (multi-select)—so your bookmark exporter never breaks. Local review states (`Deep Read`, `Snooze`, `Archived`), TL;DRs, signal scores, and personal notes live in SQLite.
 
 ---
 
@@ -59,28 +59,28 @@ Notion's API rate-limits recursive block reads (~3 req/sec) and its built-in sea
 ### 2. Clone & Install
 
 ```bash
-git clone https://github.com/deven367/notion-mcp.git
-cd notion-mcp
+git clone https://github.com/deven367/unhoard.git
+cd unhoard
 uv sync --extra dev
 uv run pytest -q
 ```
 
 ### 3. Initialize Private Config
 
-Run the bootstrap command to create owner-only (`0600`) config files in `~/.config/notion-mcp/` (never committed to Git):
+Run the bootstrap command to create owner-only (`0600`) config files in `~/.config/unhoard/` (never committed to Git):
 
 ```bash
-uv run notion-mcp init
+uv run unhoard init
 ```
 
-Edit `~/.config/notion-mcp/notion.env` and paste your Notion credentials:
+Edit `~/.config/unhoard/notion.env` and paste your Notion credentials:
 
 ```env
 NOTION_API_KEY=ntn_...
 NOTION_DATABASE_ID=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-See [`config.example.toml`](config.example.toml) for all options in `~/.config/notion-mcp/config.toml` (deck size, enrichment model, optional OpenMail settings).
+See [`config.example.toml`](config.example.toml) for all options in `~/.config/unhoard/config.toml` (deck size, enrichment model, optional OpenMail settings).
 
 ### 4. Sync, Unfurl Links, and Enrich
 
@@ -88,15 +88,15 @@ Start with a small batch (e.g. your 30 newest bookmarks) to verify everything en
 
 ```bash
 # 1. Sync all database rows + fetch nested thread blocks for the first 30
-uv run notion-mcp sync --limit 30
+uv run unhoard sync --limit 30
 
 # 2. Unfurl linked arXiv papers, HuggingFace Papers, GitHub repos, and article titles
-uv run notion-mcp unfurl --limit 30
+uv run unhoard unfurl --limit 30
 
 # 3. Generate clean titles, 2-sentence TL;DRs, takeaways, signal scores, and tags
-uv run notion-mcp enrich --limit 30
+uv run unhoard enrich --limit 30
 # Or use Claude instead of Codex:
-# uv run notion-mcp enrich --provider claude --model claude-opus-5-5 --limit 30
+# uv run unhoard enrich --provider claude --model claude-opus-5-5 --limit 30
 ```
 
 Once you're happy with the output, run the full backfill (safe to stop and resume at any time):
@@ -141,7 +141,7 @@ Whenever you expand a post containing an embedded video longer than **30 minutes
 
 ```bash
 uv sync --extra transcribe
-uv run notion-mcp transcribe
+uv run unhoard transcribe
 ```
 
 ---
@@ -154,7 +154,7 @@ Point any stdio MCP client (Claude Code, Codex, Antigravity, Cursor, etc.) at th
 {
   "mcpServers": {
     "notion-bookmarks": {
-      "command": "/absolute/path/to/notion-mcp/.venv/bin/notion-mcp",
+      "command": "/absolute/path/to/unhoard/.venv/bin/unhoard",
       "args": ["mcp"]
     }
   }
@@ -181,8 +181,8 @@ Point any stdio MCP client (Claude Code, Codex, Antigravity, Cursor, etc.) at th
 You can preview a themed HTML + Markdown digest locally without configuring email:
 
 ```bash
-uv run notion-mcp digest
-# Saves preview to ~/.local/state/notion-mcp/digests/digest-YYYY-MM-DD.html
+uv run unhoard digest
+# Saves preview to ~/.local/state/unhoard/digests/digest-YYYY-MM-DD.html
 ```
 
 Digests adapt by day of week:
@@ -191,11 +191,11 @@ Digests adapt by day of week:
 - **Sunday:** *Sunday Vault Gems* (resurfaced older classics + a Weekend Deep Read Spotlight)
 
 To send via [OpenMail](https://openmail.sh/):
-1. Create `~/.config/notion-mcp/openmail.env` (`chmod 600`) with `OPENMAIL_API_KEY=...` and `OPENMAIL_INBOX_ID=...`.
-2. Set `openmail_env` and `recipient_email` in `~/.config/notion-mcp/config.toml`.
+1. Create `~/.config/unhoard/openmail.env` (`chmod 600`) with `OPENMAIL_API_KEY=...` and `OPENMAIL_INBOX_ID=...`.
+2. Set `openmail_env` and `recipient_email` in `~/.config/unhoard/config.toml`.
 3. Send a test digest:
    ```bash
-   uv run notion-mcp digest --send
+   uv run unhoard digest --send
    ```
 
 ### Optional: Linux `systemd` User Services
@@ -204,11 +204,11 @@ Unit templates for keeping the dashboard running and emailing every **Fri / Sat 
 
 ```bash
 mkdir -p ~/.config/systemd/user
-cp deploy/notion-mcp-*.service deploy/notion-mcp-*.timer ~/.config/systemd/user/
-# Edit paths/PATH in ~/.config/systemd/user/notion-mcp-*.service if needed
+cp deploy/unhoard-*.service deploy/unhoard-*.timer ~/.config/systemd/user/
+# Edit paths/PATH in ~/.config/systemd/user/unhoard-*.service if needed
 systemctl --user daemon-reload
-systemctl --user enable --now notion-mcp-web.service
-systemctl --user enable --now notion-mcp-digest.timer
+systemctl --user enable --now unhoard-web.service
+systemctl --user enable --now unhoard-digest.timer
 ```
 
 ---

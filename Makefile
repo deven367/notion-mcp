@@ -7,34 +7,34 @@ test:
 	uv run pytest -q
 
 sync:
-	uv run notion-mcp sync
+	uv run unhoard sync
 
 unfurl:
-	uv run notion-mcp unfurl
+	uv run unhoard unfurl
 
 enrich:
-	uv run notion-mcp enrich --provider codex --model gpt-6.2-sol
+	uv run unhoard enrich --provider codex --model gpt-6.2-sol
 
 enrich-opus:
-	uv run notion-mcp enrich --provider claude --model claude-opus-5-5
+	uv run unhoard enrich --provider claude --model claude-opus-5-5
 
 push-tags:
-	uv run notion-mcp push-tags
+	uv run unhoard push-tags
 
 transcribe:
-	uv run notion-mcp transcribe
+	uv run unhoard transcribe
 
 serve:
-	uv run notion-mcp serve --host 127.0.0.1 --port 8765
+	uv run unhoard serve --host 127.0.0.1 --port 8765
 
 digest-preview:
-	uv run notion-mcp digest
+	uv run unhoard digest
 
 digest-send:
-	uv run notion-mcp digest --send
+	uv run unhoard digest --send
 
 stats:
-	uv run notion-mcp stats
+	uv run unhoard stats
 
 mcp:
-	uv run notion-mcp mcp
+	uv run unhoard mcp

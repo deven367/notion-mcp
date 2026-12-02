@@ -1,5 +1,5 @@
 [Unit]
-Description=Run notion-mcp bookmark digest every Friday, Saturday, and Sunday at 08:30
+Description=Run unhoard bookmark digest every Friday, Saturday, and Sunday at 08:30
 
 [Timer]
 OnCalendar=Fri,Sat,Sun 08:30:00

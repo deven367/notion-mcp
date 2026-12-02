@@ -13,7 +13,7 @@ from typing import Any
 from .db import BookmarkStore
 from .notion_sync import NotionClient
 
-LOG = logging.getLogger("notion_mcp.enrich")
+LOG = logging.getLogger("unhoard.enrich")
 
 ALLOWED_KINDS = ["Paper", "Repo", "Article", "Thread", "Talk", "Tool", "Note"]
 ALLOWED_EFFORTS = ["Quick", "Medium", "Deep Read"]
@@ -136,7 +136,7 @@ def call_llm_batch(
     payload = _build_batch_payload(rows)
     prompt = f"{SYSTEM_INSTRUCTIONS}\n\nINPUT BOOKMARKS:\n{json.dumps(payload, ensure_ascii=False)}"
 
-    with tempfile.TemporaryDirectory(prefix="notion-mcp-enrich-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="unhoard-enrich-") as tmp:
         tmp_path = Path(tmp)
         schema_path = tmp_path / "schema.json"
         schema_path.write_text(json.dumps(BATCH_JSON_SCHEMA), encoding="utf-8")
