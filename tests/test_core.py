@@ -1,17 +1,21 @@
-"""Unit & API tests for unhoard."""
+"""Unit & HTTP API tests for unhoard."""
 
 from __future__ import annotations
 
 from datetime import date
+import json
 from pathlib import Path
-
-from fastapi.testclient import TestClient
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.request
 
 from unhoard.config import AppConfig
 from unhoard.curation import generate_digest, get_or_create_daily_deck
 from unhoard.db import BookmarkStore
 from unhoard.notion_sync import parse_notion_row, simplify_block_tree
-from unhoard.web import create_app
+from unhoard.web import create_server
 
 
 def _sample_blocks():
@@ -42,6 +46,20 @@ def _sample_blocks():
     ]
 
 
+def _http_req(base: str, path: str, *, method: str = "GET", body: dict | None = None):
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(f"{base}{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            raw = resp.read().decode("utf-8")
+            ctype = resp.headers.get("Content-Type", "")
+            return resp.status, (json.loads(raw) if "application/json" in ctype else raw)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8")
+        return exc.code, json.loads(raw)
+
+
 def test_simplify_block_tree_extracts_nested_urls_and_media():
     structured, plain, handle, urls, media = simplify_block_tree(_sample_blocks())
     assert len(structured) == 1
@@ -55,7 +73,7 @@ def test_simplify_block_tree_extracts_nested_urls_and_media():
     assert media == [{"type": "image", "url": "https://media.tweetsmash.com/img.png"}]
 
 
-def test_store_fts_daily_deck_and_digest(tmp_path: Path):
+def test_store_fts_daily_deck_digest_and_stdlib_http_server(tmp_path: Path):
     db_path = tmp_path / "bookmarks.sqlite3"
     store = BookmarkStore(db_path)
 
@@ -123,22 +141,7 @@ def test_store_fts_daily_deck_and_digest(tmp_path: Path):
     assert Path(digest["html_path"]).exists()
     assert "Interpretability" in Path(digest["html_path"]).read_text(encoding="utf-8")
 
-    # FastAPI endpoints work
-    app = create_app(cfg)
-    client = TestClient(app)
-    assert client.get("/").status_code == 200
-    assert client.get("/api/stats").json()["total"] == 10
-    assert len(client.get("/api/daily").json()["items"]) == 5
-
-    # Local triage works (with sync_to_notion=False in unit test)
-    r = client.post(
-        "/api/bookmarks/page-00/triage",
-        json={"state": "deep_read", "sync_to_notion": False},
-    )
-    assert r.status_code == 200
-    assert r.json()["bookmark"]["review_state"] == "deep_read"
-
-    # Video transcript persistence, FTS indexing, and status API work
+    # Video transcript persistence + FTS indexing
     vurl = "https://video.twimg.com/example-talk.mp4"
     store.upsert_video_transcript(
         video_url=vurl,
@@ -152,12 +155,63 @@ def test_store_fts_daily_deck_and_digest(tmp_path: Path):
         whisper_model="faster-whisper:base.en",
         summary_model="codex:gpt-6.2-sol",
     )
-    st_resp = client.get("/api/bookmarks/page-00/video/status")
-    assert st_resp.status_code == 200
-    assert st_resp.json()["video_transcripts"][vurl]["status"] == "done"
     hits_vid, _ = store.search_bookmarks(query="cognitive atrophy")
     assert any(h["page_id"] == "page-00" for h in hits_vid)
     store.close()
+
+    # Real stdlib ThreadingHTTPServer endpoints work end-to-end
+    srv = create_server(cfg, host="127.0.0.1", port=0)
+    port = srv.server_address[1]
+    base = f"http://127.0.0.1:{port}"
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        st, html = _http_req(base, "/")
+        assert st == 200 and "<title>unhoard" in html
+
+        st, openapi = _http_req(base, "/openapi.json")
+        assert st == 200 and openapi["info"]["version"]
+
+        st, stats = _http_req(base, "/api/stats")
+        assert st == 200 and stats["total"] == 10 and stats["long_video_minutes"] == 30
+
+        st, daily = _http_req(base, "/api/daily")
+        assert st == 200 and len(daily["items"]) == 5
+
+        st, search = _http_req(base, "/api/bookmarks?q=interpretability&limit=5")
+        assert st == 200 and search["total"] == 10 and len(search["items"]) == 5
+
+        st, bm = _http_req(base, "/api/bookmarks/page-00")
+        assert st == 200 and bm["page_id"] == "page-00"
+
+        st, tr = _http_req(
+            base,
+            "/api/bookmarks/page-00/triage",
+            method="POST",
+            body={"state": "deep_read", "sync_to_notion": False},
+        )
+        assert st == 200 and tr["bookmark"]["review_state"] == "deep_read"
+
+        st, note = _http_req(
+            base,
+            "/api/bookmarks/page-00/note",
+            method="POST",
+            body={"note": "Great read"},
+        )
+        assert st == 200 and note["bookmark"]["user_note"] == "Great read"
+
+        st, vstat = _http_req(base, "/api/bookmarks/page-00/video/status")
+        assert st == 200 and vstat["video_transcripts"][vurl]["status"] == "done"
+
+        st, prev = _http_req(base, "/api/digest/preview", method="POST", body={"target_date": "2026-12-04"})
+        assert st == 200 and "html" in prev
+
+        st, missing = _http_req(base, "/api/bookmarks/does-not-exist")
+        assert st == 404 and "detail" in missing
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(timeout=2)
 
 
 def test_parse_notion_row_handles_empty_optional_fields():
@@ -181,6 +235,17 @@ def test_parse_notion_row_handles_empty_optional_fields():
     assert parsed["notion_done_reading"] is None
 
 
+def test_serve_imports_stay_lightweight():
+    """Importing cli + web must not eagerly load mcp, httpx, fastapi, uvicorn, or faster_whisper."""
+    code = (
+        "import sys, unhoard.cli, unhoard.web; "
+        "heavy = [m for m in ('mcp', 'httpx', 'fastapi', 'uvicorn', 'faster_whisper', 'pydantic') if m in sys.modules]; "
+        "assert not heavy, f'Unexpected heavy imports: {heavy}'"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+
+
 def test_mcp_server_registers_expected_tools():
     from unhoard.mcp_server import mcp
 
@@ -195,4 +260,3 @@ def test_mcp_server_registers_expected_tools():
         "sync_notion",
         "transcribe_long_video",
     } <= names
-

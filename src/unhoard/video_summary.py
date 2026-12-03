@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from typing import Any
@@ -60,7 +61,7 @@ Given the video metadata and timestamped transcript (with [MM:SS] or [H:MM:SS] m
   - `title`: Crisp 3-8 word section heading
   - `takeaway`: 1 concise sentence summarizing what is covered in that section."""
 
-_ACTIVE_JOBS: set[str] = set()
+_ACTIVE_PROCS: dict[str, subprocess.Popen[Any]] = {}
 _JOBS_LOCK = threading.Lock()
 _WHISPER_LOCK = threading.Lock()
 _WHISPER_CACHE: dict[str, Any] = {}
@@ -544,6 +545,12 @@ def process_video_for_bookmark(
         )
 
 
+def _reap_finished_procs_locked() -> None:
+    done_urls = [u for u, p in _ACTIVE_PROCS.items() if p.poll() is not None]
+    for u in done_urls:
+        _ACTIVE_PROCS.pop(u, None)
+
+
 def start_transcription_job(
     config: AppConfig,
     store: BookmarkStore,
@@ -553,13 +560,18 @@ def start_transcription_job(
     duration_seconds: float | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    """Start a single-flight background thread to transcribe & summarize a video."""
+    """Spawn a single-flight child subprocess to transcribe & summarize a video.
+
+    Running faster-whisper in a short-lived subprocess ensures the OS reclaims
+    100% of Whisper/CTranslate2/ONNX memory once the job completes.
+    """
     existing = store.get_video_transcript(video_url)
     if existing and existing["status"] == "done" and not force:
         return existing
 
     with _JOBS_LOCK:
-        if video_url in _ACTIVE_JOBS:
+        _reap_finished_procs_locked()
+        if video_url in _ACTIVE_PROCS:
             return existing or store.upsert_video_transcript(
                 video_url=video_url,
                 page_id=page_id,
@@ -567,35 +579,32 @@ def start_transcription_job(
                 status_detail="Transcription already running…",
                 duration_seconds=duration_seconds,
             )
-        _ACTIVE_JOBS.add(video_url)
 
-    record = store.upsert_video_transcript(
-        video_url=video_url,
-        page_id=page_id,
-        status="probing",
-        status_detail="Queued for transcription & summary…",
-        duration_seconds=duration_seconds,
-    )
+        record = store.upsert_video_transcript(
+            video_url=video_url,
+            page_id=page_id,
+            status="probing",
+            status_detail="Queued for transcription & summary…",
+            duration_seconds=duration_seconds,
+        )
 
-    def _worker() -> None:
-        worker_store = BookmarkStore(config.db_path)
-        try:
-            process_video_for_bookmark(
-                config,
-                worker_store,
-                page_id=page_id,
-                video_url=video_url,
-                duration_seconds=duration_seconds,
-                force=force,
-            )
-        finally:
-            worker_store.close()
-            with _JOBS_LOCK:
-                _ACTIVE_JOBS.discard(video_url)
+        cmd = [sys.executable, "-m", "unhoard.cli"]
+        if config.config_path is not None:
+            cmd.extend(["--config", str(config.config_path)])
+        cmd.extend(["transcribe", "--page-id", page_id, "--video-url", video_url])
+        if duration_seconds and duration_seconds > 0:
+            cmd.extend(["--duration-seconds", str(duration_seconds)])
+        if force:
+            cmd.append("--force")
 
-    t = threading.Thread(target=_worker, name=f"transcribe-{page_id[:8]}", daemon=True)
-    t.start()
-    return record
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        _ACTIVE_PROCS[video_url] = proc
+        return record
 
 
 def bookmark_video_urls(bm: dict[str, Any]) -> list[str]:

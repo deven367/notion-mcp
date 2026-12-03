@@ -59,6 +59,7 @@ class AppConfig:
     enrich_model: str = "gpt-6.2-sol"
     long_video_minutes: int = 30
     whisper_model: str = "base.en"
+    config_path: Path | None = None
 
     @property
     def db_path(self) -> Path:
@@ -117,4 +118,5 @@ class AppConfig:
             enrich_model=str(raw.get("enrich_model", "gpt-6.2-sol")),
             long_video_minutes=int(raw.get("long_video_minutes", 30)),
             whisper_model=str(raw.get("whisper_model", "base.en")),
+            config_path=cfg_path,
         )

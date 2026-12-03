@@ -1,4 +1,4 @@
-"""Command-line interface for unhoard."""
+"""Command-line interface for unhoard (with lazy imports per subcommand)."""
 
 from __future__ import annotations
 
@@ -9,18 +9,6 @@ import logging
 import os
 from pathlib import Path
 import sys
-
-import uvicorn
-
-from .config import DEFAULT_CONFIG_PATH, AppConfig, ensure_private_dir
-from .curation import generate_digest, get_or_create_daily_deck
-from .db import BookmarkStore
-from .enrich import enrich_bookmarks, push_pending_tags
-from .mcp_server import run_mcp_server
-from .notion_sync import NotionClient, sync_database
-from .unfurl import unfurl_pending
-from .video_summary import bookmark_video_urls, process_video_for_bookmark
-from .web import create_app
 
 
 def _setup_logging(verbose: bool) -> None:
@@ -35,6 +23,8 @@ def _setup_logging(verbose: bool) -> None:
 
 
 def cmd_init(args: argparse.Namespace) -> int:
+    from .config import DEFAULT_CONFIG_PATH, ensure_private_dir
+
     cfg_path = Path(args.config or DEFAULT_CONFIG_PATH).expanduser().resolve()
     cfg_dir = ensure_private_dir(cfg_path.parent)
     env_path = cfg_dir / "notion.env"
@@ -61,6 +51,8 @@ def cmd_init(args: argparse.Namespace) -> int:
                 "digest_items = 4\n"
                 'enrich_provider = "codex"\n'
                 'enrich_model = "gpt-6.2-sol"\n'
+                "long_video_minutes = 30\n"
+                'whisper_model = "base.en"\n'
                 "\n"
                 "# Optional: uncomment for Fri-Sat-Sun push email digests via OpenMail\n"
                 '# openmail_env = "~/.config/unhoard/openmail.env"\n'
@@ -79,6 +71,10 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .db import BookmarkStore
+    from .notion_sync import NotionClient, sync_database
+
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
     api_key, db_id = cfg.notion_credentials()
@@ -102,6 +98,10 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 
 def cmd_unfurl(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .db import BookmarkStore
+    from .unfurl import unfurl_pending
+
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
     try:
@@ -116,6 +116,10 @@ def cmd_unfurl(args: argparse.Namespace) -> int:
 
 
 def cmd_enrich(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .db import BookmarkStore
+    from .enrich import enrich_bookmarks
+
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
     provider = args.provider or cfg.enrich_provider
@@ -125,8 +129,10 @@ def cmd_enrich(args: argparse.Namespace) -> int:
         model = cfg.enrich_model
     else:
         model = "claude-opus-5-5" if provider == "claude" else "gpt-6.2-sol"
-    client: NotionClient | None = None
+    client = None
     if args.push_tags:
+        from .notion_sync import NotionClient
+
         api_key, db_id = cfg.notion_credentials()
         client = NotionClient(api_key, db_id)
     try:
@@ -157,6 +163,11 @@ def cmd_enrich(args: argparse.Namespace) -> int:
 
 
 def cmd_push_tags(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .db import BookmarkStore
+    from .enrich import push_pending_tags
+    from .notion_sync import NotionClient
+
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
     api_key, db_id = cfg.notion_credentials()
@@ -174,10 +185,18 @@ def cmd_push_tags(args: argparse.Namespace) -> int:
 
 
 def cmd_digest(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .curation import generate_digest
+    from .db import BookmarkStore
+
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
     try:
         if args.sync_first:
+            from .enrich import enrich_bookmarks
+            from .notion_sync import NotionClient, sync_database
+            from .unfurl import unfurl_pending
+
             api_key, db_id = cfg.notion_credentials()
             client = NotionClient(api_key, db_id)
             try:
@@ -202,6 +221,10 @@ def cmd_digest(args: argparse.Namespace) -> int:
 
 
 def cmd_daily(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .curation import get_or_create_daily_deck
+    from .db import BookmarkStore
+
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
     try:
@@ -220,6 +243,10 @@ def cmd_daily(args: argparse.Namespace) -> int:
 
 
 def cmd_transcribe(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .db import BookmarkStore
+    from .video_summary import bookmark_video_urls, process_video_for_bookmark
+
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
     min_seconds = int((args.min_minutes if args.min_minutes is not None else cfg.long_video_minutes) * 60)
@@ -242,13 +269,15 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
 
         results = []
         for bm in targets:
-            for url in bookmark_video_urls(bm):
+            urls = [args.video_url] if args.video_url else bookmark_video_urls(bm)
+            for url in urls:
                 print(f"[transcribe] checking {bm['display_title'][:60]} ({url[:60]}...)", file=sys.stderr, flush=True)
                 rec = process_video_for_bookmark(
                     cfg,
                     store,
                     page_id=bm["page_id"],
                     video_url=url,
+                    duration_seconds=args.duration_seconds,
                     force=args.force,
                     min_seconds=min_seconds,
                 )
@@ -269,6 +298,9 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .db import BookmarkStore
+
     cfg = AppConfig.load(args.config)
     store = BookmarkStore(cfg.db_path)
     try:
@@ -279,13 +311,17 @@ def cmd_stats(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    from .config import AppConfig
+    from .web import run_server
+
     cfg = AppConfig.load(args.config)
-    app = create_app(cfg)
-    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    run_server(cfg, host=args.host, port=args.port)
     return 0
 
 
 def cmd_mcp(_args: argparse.Namespace) -> int:
+    from .mcp_server import run_mcp_server
+
     run_mcp_server()
     return 0
 
@@ -337,6 +373,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     tr = sub.add_parser("transcribe", help="Transcribe and summarize bookmarked videos longer than 30 minutes")
     tr.add_argument("--page-id", default=None, help="Transcribe a specific bookmark page ID")
+    tr.add_argument("--video-url", default=None, help="Specific video URL to transcribe")
+    tr.add_argument("--duration-seconds", type=float, default=None, help="Known video duration in seconds")
     tr.add_argument("--min-minutes", type=int, default=None, help="Minimum duration in minutes (default 30)")
     tr.add_argument("--limit", type=int, default=None, help="Max bookmarks to inspect")
     tr.add_argument("--force", action="store_true", help="Transcribe even if shorter than threshold or already cached")

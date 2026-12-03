@@ -1,209 +1,396 @@
-"""FastAPI Readwise-style local triage dashboard for unhoard."""
+"""Lightweight stdlib ThreadingHTTPServer Readwise-style dashboard for unhoard."""
 
 from __future__ import annotations
 
 from datetime import date, timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import logging
 from pathlib import Path
+import threading
 from typing import Any
-
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import __version__
 from .config import AppConfig
 from .curation import generate_digest, get_or_create_daily_deck
 from .db import REVIEW_STATES, BookmarkStore
-from .notion_sync import NotionClient, sync_database
-from .video_summary import start_transcription_job
 
+LOG = logging.getLogger("unhoard.web")
 STATIC_DIR = Path(__file__).parent / "static"
 
 
-class TriageRequest(BaseModel):
-    state: str
-    snooze_days: int = 14
-    sync_to_notion: bool = True
+class _APIError(Exception):
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
 
 
-class NoteRequest(BaseModel):
-    note: str
+def _parse_int(params: dict[str, list[str]], key: str, default: int, *, lo: int, hi: int) -> int:
+    raw = (params.get(key) or [None])[0]
+    if raw is None or raw == "":
+        return default
+    try:
+        val = int(raw)
+    except ValueError as exc:
+        raise _APIError(400, f"Invalid integer for {key}") from exc
+    if val < lo or val > hi:
+        raise _APIError(400, f"{key} must be between {lo} and {hi}")
+    return val
 
 
-class VideoTranscribeRequest(BaseModel):
-    video_url: str
-    duration_seconds: float | None = None
-    force: bool = False
+def _parse_bool(params: dict[str, list[str]], key: str, default: bool = False) -> bool:
+    raw = (params.get(key) or [None])[0]
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
-def create_app(config: AppConfig | None = None) -> FastAPI:
-    cfg = config or AppConfig.load()
-    store = BookmarkStore(cfg.db_path)
+def _parse_str(params: dict[str, list[str]], key: str, default: str = "") -> str:
+    raw = (params.get(key) or [None])[0]
+    return default if raw is None else raw
 
-    app = FastAPI(title="unhoard Readwise Dashboard", version=__version__)
-    app.state.config = cfg
-    app.state.store = store
 
-    @app.get("/", response_class=HTMLResponse)
-    def index() -> HTMLResponse:
-        html_file = STATIC_DIR / "index.html"
-        return HTMLResponse(html_file.read_text(encoding="utf-8"))
+class UnhoardHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
 
-    @app.get("/api/stats")
-    def api_stats() -> dict[str, Any]:
-        stats = store.get_stats()
-        stats["long_video_minutes"] = cfg.long_video_minutes
-        return stats
+    def __init__(self, server_address: tuple[str, int], config: AppConfig) -> None:
+        self.config = config
+        self.store = BookmarkStore(config.db_path)
+        self.db_lock = threading.RLock()
+        super().__init__(server_address, _RequestHandler)
 
-    @app.get("/api/daily")
-    def api_daily(
-        size: int = Query(default=cfg.daily_deck_size, ge=1, le=20),
-        reshuffle: bool = Query(default=False),
-    ) -> dict[str, Any]:
-        items = get_or_create_daily_deck(store, size=size, reshuffle=reshuffle)
-        reviewed = sum(1 for b in items if b["review_state"] != "unread")
-        return {
-            "date": date.today().isoformat(),
-            "total": len(items),
-            "reviewed": reviewed,
-            "items": items,
-        }
+    def server_close(self) -> None:
+        super().server_close()
+        with self.db_lock:
+            self.store.close()
 
-    @app.get("/api/bookmarks")
-    def api_bookmarks(
-        q: str = "",
-        review_state: str = "all",
-        kind: str = "all",
-        tag: str = "",
-        author: str = "",
-        year: str = "",
-        bookmark_type: str = "all",
-        min_signal: int = 0,
-        sort: str = "imported_desc",
-        limit: int = Query(default=30, ge=1, le=100),
-        offset: int = Query(default=0, ge=0),
-    ) -> dict[str, Any]:
-        items, total = store.search_bookmarks(
-            query=q,
-            review_state=review_state,
-            kind=kind,
-            tag=tag or None,
-            author=author or None,
-            year=year or None,
-            bookmark_type=bookmark_type,
-            min_signal=min_signal if min_signal > 0 else None,
-            sort="relevance" if q.strip() and sort == "imported_desc" else sort,
-            limit=limit,
-            offset=offset,
-        )
-        return {"total": total, "items": items}
 
-    @app.get("/api/bookmarks/{page_id}")
-    def api_get_bookmark(page_id: str) -> dict[str, Any]:
-        bm = store.get_bookmark(page_id)
-        if not bm:
-            raise HTTPException(status_code=404, detail="Bookmark not found")
-        return bm
+class _RequestHandler(BaseHTTPRequestHandler):
+    server: UnhoardHTTPServer
+    protocol_version = "HTTP/1.1"
 
-    @app.post("/api/bookmarks/{page_id}/triage")
-    def api_triage(page_id: str, body: TriageRequest) -> dict[str, Any]:
-        if body.state not in REVIEW_STATES:
-            raise HTTPException(status_code=400, detail=f"Invalid state: {body.state}")
-        existing = store.get_bookmark(page_id)
-        if not existing:
-            raise HTTPException(status_code=404, detail="Bookmark not found")
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        LOG.info("%s - %s", self.address_string(), format % args)
 
-        snooze_until = (
-            (date.today() + timedelta(days=body.snooze_days)).isoformat()
-            if body.state == "snoozed"
-            else None
-        )
+    def _send_bytes(self, status: int, content_type: str, payload: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(payload)
 
-        notion_synced = False
-        notion_done_val: str | None = None
-        notion_error: str | None = None
+    def _send_json(self, status: int, data: Any) -> None:
+        raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self._send_bytes(status, "application/json; charset=utf-8", raw)
 
-        if body.sync_to_notion and (body.state == "done" or existing["review_state"] == "done"):
-            try:
-                api_key, db_id = cfg.notion_credentials()
-                client = NotionClient(api_key, db_id)
-                try:
-                    is_done = body.state == "done"
-                    client.update_done_reading(page_id, is_done)
-                    notion_done_val = "Done" if is_done else "Pending"
-                    notion_synced = True
-                finally:
-                    client.close()
-            except Exception as exc:  # noqa: BLE001
-                notion_error = str(exc)
-
-        updated = store.update_review_state(
-            page_id,
-            body.state,
-            snooze_until=snooze_until,
-            notion_done_reading=notion_done_val,
-        )
-        return {
-            "ok": True,
-            "notion_synced": notion_synced,
-            "notion_error": notion_error,
-            "bookmark": updated,
-        }
-
-    @app.post("/api/bookmarks/{page_id}/note")
-    def api_note(page_id: str, body: NoteRequest) -> dict[str, Any]:
-        updated = store.update_note(page_id, body.note)
-        if not updated:
-            raise HTTPException(status_code=404, detail="Bookmark not found")
-        return {"ok": True, "bookmark": updated}
-
-    @app.post("/api/bookmarks/{page_id}/video/transcribe")
-    def api_video_transcribe(page_id: str, body: VideoTranscribeRequest) -> dict[str, Any]:
-        bm = store.get_bookmark(page_id)
-        if not bm:
-            raise HTTPException(status_code=404, detail="Bookmark not found")
-        record = start_transcription_job(
-            cfg,
-            store,
-            page_id=page_id,
-            video_url=body.video_url,
-            duration_seconds=body.duration_seconds,
-            force=body.force,
-        )
-        return {"ok": True, "transcript": record}
-
-    @app.get("/api/bookmarks/{page_id}/video/status")
-    def api_video_status(page_id: str) -> dict[str, Any]:
-        bm = store.get_bookmark(page_id)
-        if not bm:
-            raise HTTPException(status_code=404, detail="Bookmark not found")
-        return {"page_id": page_id, "video_transcripts": store.get_video_transcripts_for_page(page_id)}
-
-    @app.post("/api/sync")
-    def api_sync(max_blocks: int = Query(default=25, ge=1, le=200)) -> dict[str, Any]:
-        api_key, db_id = cfg.notion_credentials()
-        client = NotionClient(api_key, db_id)
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return {}
+        if length > 2 * 1024 * 1024:
+            raise _APIError(413, "Request body too large")
+        raw = self.rfile.read(length)
         try:
-            report = sync_database(client, store, full_blocks=False, max_block_fetches=max_blocks)
-            return {
-                "ok": True,
-                "rows_seen": report.rows_seen,
-                "rows_needing_blocks": report.rows_needing_blocks,
-                "blocks_fetched": report.blocks_fetched,
-                "block_errors": report.block_errors,
-            }
-        finally:
-            client.close()
+            obj = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise _APIError(400, "Invalid JSON body") from exc
+        if not isinstance(obj, dict):
+            raise _APIError(400, "Expected JSON object body")
+        return obj
 
-    @app.post("/api/digest/preview")
-    def api_digest_preview(target_date: str | None = None) -> dict[str, Any]:
-        d = date.fromisoformat(target_date) if target_date else date.today()
-        res = generate_digest(cfg, store, target_date=d, send=False)
-        html_text = Path(res["html_path"]).read_text(encoding="utf-8")
-        return {**res, "html": html_text}
+    def _handle(self, method: str) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        params = parse_qs(parsed.query, keep_blank_values=True)
+        cfg = self.server.config
+        store = self.server.store
+        lock = self.server.db_lock
 
-    @app.get("/api/digests")
-    def api_digests() -> dict[str, Any]:
-        return {"digests": store.list_digests(limit=15)}
+        try:
+            if method == "GET":
+                if path == "/":
+                    html_bytes = (STATIC_DIR / "index.html").read_bytes()
+                    self._send_bytes(200, "text/html; charset=utf-8", html_bytes)
+                    return
 
-    return app
+                if path == "/openapi.json":
+                    self._send_json(
+                        200,
+                        {
+                            "openapi": "3.1.0",
+                            "info": {"title": "unhoard Readwise Dashboard", "version": __version__},
+                        },
+                    )
+                    return
+
+                if path == "/api/stats":
+                    with lock:
+                        stats = store.get_stats()
+                    stats["long_video_minutes"] = cfg.long_video_minutes
+                    self._send_json(200, stats)
+                    return
+
+                if path == "/api/daily":
+                    size = _parse_int(params, "size", cfg.daily_deck_size, lo=1, hi=20)
+                    reshuffle = _parse_bool(params, "reshuffle", False)
+                    with lock:
+                        items = get_or_create_daily_deck(store, size=size, reshuffle=reshuffle)
+                    reviewed = sum(1 for b in items if b["review_state"] != "unread")
+                    self._send_json(
+                        200,
+                        {
+                            "date": date.today().isoformat(),
+                            "total": len(items),
+                            "reviewed": reviewed,
+                            "items": items,
+                        },
+                    )
+                    return
+
+                if path == "/api/bookmarks":
+                    q = _parse_str(params, "q")
+                    review_state = _parse_str(params, "review_state", "all")
+                    kind = _parse_str(params, "kind", "all")
+                    tag = _parse_str(params, "tag")
+                    author = _parse_str(params, "author")
+                    year = _parse_str(params, "year")
+                    bookmark_type = _parse_str(params, "bookmark_type", "all")
+                    min_signal = _parse_int(params, "min_signal", 0, lo=0, hi=5)
+                    sort = _parse_str(params, "sort", "imported_desc")
+                    limit = _parse_int(params, "limit", 30, lo=1, hi=100)
+                    offset = _parse_int(params, "offset", 0, lo=0, hi=100_000)
+                    with lock:
+                        items, total = store.search_bookmarks(
+                            query=q,
+                            review_state=review_state,
+                            kind=kind,
+                            tag=tag or None,
+                            author=author or None,
+                            year=year or None,
+                            bookmark_type=bookmark_type,
+                            min_signal=min_signal if min_signal > 0 else None,
+                            sort="relevance" if q.strip() and sort == "imported_desc" else sort,
+                            limit=limit,
+                            offset=offset,
+                        )
+                    self._send_json(200, {"total": total, "items": items})
+                    return
+
+                if path == "/api/digests":
+                    with lock:
+                        digests = store.list_digests(limit=15)
+                    self._send_json(200, {"digests": digests})
+                    return
+
+                parts = [unquote(p) for p in path.strip("/").split("/") if p]
+                if len(parts) == 3 and parts[0] == "api" and parts[1] == "bookmarks":
+                    page_id = parts[2]
+                    with lock:
+                        bm = store.get_bookmark(page_id)
+                    if not bm:
+                        raise _APIError(404, "Bookmark not found")
+                    self._send_json(200, bm)
+                    return
+
+                if (
+                    len(parts) == 5
+                    and parts[0] == "api"
+                    and parts[1] == "bookmarks"
+                    and parts[3] == "video"
+                    and parts[4] == "status"
+                ):
+                    page_id = parts[2]
+                    with lock:
+                        bm = store.get_bookmark(page_id)
+                        if not bm:
+                            raise _APIError(404, "Bookmark not found")
+                        vmap = store.get_video_transcripts_for_page(page_id)
+                    self._send_json(200, {"page_id": page_id, "video_transcripts": vmap})
+                    return
+
+                raise _APIError(404, "Not found")
+
+            if method == "POST":
+                if path == "/api/sync":
+                    max_blocks = _parse_int(params, "max_blocks", 25, lo=1, hi=200)
+                    from .notion_sync import NotionClient, sync_database
+
+                    api_key, db_id = cfg.notion_credentials()
+                    client = NotionClient(api_key, db_id)
+                    try:
+                        with lock:
+                            report = sync_database(
+                                client, store, full_blocks=False, max_block_fetches=max_blocks
+                            )
+                    finally:
+                        client.close()
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "rows_seen": report.rows_seen,
+                            "rows_needing_blocks": report.rows_needing_blocks,
+                            "blocks_fetched": report.blocks_fetched,
+                            "block_errors": report.block_errors,
+                        },
+                    )
+                    return
+
+                if path == "/api/digest/preview":
+                    body = self._read_json_body()
+                    tdate = _parse_str(params, "target_date") or str(body.get("target_date") or "")
+                    d = date.fromisoformat(tdate) if tdate else date.today()
+                    with lock:
+                        res = generate_digest(cfg, store, target_date=d, send=False)
+                    html_text = Path(res["html_path"]).read_text(encoding="utf-8")
+                    self._send_json(200, {**res, "html": html_text})
+                    return
+
+                parts = [unquote(p) for p in path.strip("/").split("/") if p]
+                if len(parts) == 4 and parts[0] == "api" and parts[1] == "bookmarks" and parts[3] == "triage":
+                    page_id = parts[2]
+                    body = self._read_json_body()
+                    new_state = str(body.get("state") or "")
+                    if new_state not in REVIEW_STATES:
+                        raise _APIError(400, f"Invalid state: {new_state}")
+                    snooze_days = int(body.get("snooze_days", 14))
+                    sync_to_notion = bool(body.get("sync_to_notion", True))
+
+                    with lock:
+                        existing = store.get_bookmark(page_id)
+                    if not existing:
+                        raise _APIError(404, "Bookmark not found")
+
+                    snooze_until = (
+                        (date.today() + timedelta(days=snooze_days)).isoformat()
+                        if new_state == "snoozed"
+                        else None
+                    )
+                    notion_synced = False
+                    notion_done_val: str | None = None
+                    notion_error: str | None = None
+
+                    if sync_to_notion and (new_state == "done" or existing["review_state"] == "done"):
+                        try:
+                            from .notion_sync import NotionClient
+
+                            api_key, db_id = cfg.notion_credentials()
+                            client = NotionClient(api_key, db_id)
+                            try:
+                                is_done = new_state == "done"
+                                client.update_done_reading(page_id, is_done)
+                                notion_done_val = "Done" if is_done else "Pending"
+                                notion_synced = True
+                            finally:
+                                client.close()
+                        except Exception as exc:  # noqa: BLE001
+                            notion_error = str(exc)
+
+                    with lock:
+                        updated = store.update_review_state(
+                            page_id,
+                            new_state,
+                            snooze_until=snooze_until,
+                            notion_done_reading=notion_done_val,
+                        )
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "notion_synced": notion_synced,
+                            "notion_error": notion_error,
+                            "bookmark": updated,
+                        },
+                    )
+                    return
+
+                if len(parts) == 4 and parts[0] == "api" and parts[1] == "bookmarks" and parts[3] == "note":
+                    page_id = parts[2]
+                    body = self._read_json_body()
+                    note = str(body.get("note", ""))
+                    with lock:
+                        updated = store.update_note(page_id, note)
+                    if not updated:
+                        raise _APIError(404, "Bookmark not found")
+                    self._send_json(200, {"ok": True, "bookmark": updated})
+                    return
+
+                if (
+                    len(parts) == 5
+                    and parts[0] == "api"
+                    and parts[1] == "bookmarks"
+                    and parts[3] == "video"
+                    and parts[4] == "transcribe"
+                ):
+                    page_id = parts[2]
+                    body = self._read_json_body()
+                    video_url = str(body.get("video_url") or "").strip()
+                    if not video_url:
+                        raise _APIError(400, "Missing video_url")
+                    dur_raw = body.get("duration_seconds")
+                    duration_seconds = float(dur_raw) if dur_raw is not None else None
+                    force = bool(body.get("force", False))
+
+                    from .video_summary import start_transcription_job
+
+                    with lock:
+                        bm = store.get_bookmark(page_id)
+                        if not bm:
+                            raise _APIError(404, "Bookmark not found")
+                        record = start_transcription_job(
+                            cfg,
+                            store,
+                            page_id=page_id,
+                            video_url=video_url,
+                            duration_seconds=duration_seconds,
+                            force=force,
+                        )
+                    self._send_json(200, {"ok": True, "transcript": record})
+                    return
+
+                raise _APIError(404, "Not found")
+
+            raise _APIError(HTTPStatus.METHOD_NOT_ALLOWED, "Method not allowed")
+        except _APIError as exc:
+            self._send_json(exc.status, {"detail": exc.detail})
+        except Exception as exc:  # noqa: BLE001
+            LOG.exception("Unhandled error on %s %s", method, path)
+            self._send_json(500, {"detail": str(exc)})
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._handle("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._handle("POST")
+
+
+def create_server(
+    config: AppConfig | None = None,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+) -> UnhoardHTTPServer:
+    cfg = config or AppConfig.load()
+    return UnhoardHTTPServer((host, port), cfg)
+
+
+def run_server(
+    config: AppConfig | None = None,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+) -> None:
+    server = create_server(config, host=host, port=port)
+    LOG.info("unhoard v%s listening on http://%s:%d", __version__, host, port)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "unhoard-cli"
-version = "0.1.1"
+version = "0.2.0"
 description = "Unhoard your Notion Twitter/X bookmarks — Readwise-style daily review dashboard, Fri-Sat-Sun push email digest, >30m video summaries, and local MCP server"
 readme = "README.md"
 license = "MIT"
@@ -29,10 +29,8 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    "fastapi>=0.115.0",
     "httpx>=0.27.0",
     "mcp>=1.6.0",
-    "uvicorn>=0.32.0",
 ]
 
 [project.optional-dependencies]
