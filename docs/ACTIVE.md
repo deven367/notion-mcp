@@ -1,6 +1,6 @@
 # ACTIVE — unhoard (`unhoard-cli`)
 
-- **Current Release:** `v0.1.0` — live on [PyPI (`unhoard-cli`)](https://pypi.org/project/unhoard-cli/) and [GitHub (`deven367/unhoard`)](https://github.com/deven367/unhoard).
+- **Current Release:** `v0.1.1` — published via GitHub Actions OIDC Trusted Publishing to [PyPI (`unhoard-cli`)](https://pypi.org/project/unhoard-cli/) and [GitHub (`deven367/unhoard`)](https://github.com/deven367/unhoard).
 - **Workflow:** Active **Track → Fix → Release** maintenance loop (see [`AGENTS.md`](../AGENTS.md)).
 - **Implemented Components:**
   - Incremental Notion sync + recursive Tweetsmash callout/thread parser (`src/unhoard/notion_sync.py`)
@@ -14,6 +14,5 @@
   - GitHub Actions CI (`.github/workflows/ci.yml`) & OIDC Trusted Publishing release workflow (`.github/workflows/publish.yml`)
 
 ## Backlog / Next Improvements
-1. Register GitHub Actions Trusted Publisher (`publish.yml`, environment `pypi`) on PyPI for `unhoard-cli`.
-2. Support custom Notion property-name mapping in `config.toml` for non-Tweetsmash bookmark databases.
-3. Add semantic embeddings alongside FTS5 for conceptual search across bookmarks.
+1. Support custom Notion property-name mapping in `config.toml` for non-Tweetsmash bookmark databases.
+2. Add semantic embeddings alongside FTS5 for conceptual search across bookmarks.

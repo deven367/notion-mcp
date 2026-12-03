@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from . import __version__
 from .config import AppConfig
 from .curation import generate_digest, get_or_create_daily_deck
 from .db import REVIEW_STATES, BookmarkStore
@@ -39,7 +40,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     cfg = config or AppConfig.load()
     store = BookmarkStore(cfg.db_path)
 
-    app = FastAPI(title="unhoard Readwise Dashboard", version="0.1.0")
+    app = FastAPI(title="unhoard Readwise Dashboard", version=__version__)
     app.state.config = cfg
     app.state.store = store
 
