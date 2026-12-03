@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --extra dev --python ${{ matrix.python-version }}
+
+      - name: Run pytest
+        run: uv run --python ${{ matrix.python-version }} pytest -v
+
+      - name: Validate inline dashboard JS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check index.html script syntax
+        run: |
+          python3 - <<'EOF'
+          import re, subprocess, tempfile
+          html = open("src/unhoard/static/index.html", encoding="utf-8").read()
+          m = re.search(r"<script>(.*)</script>", html, re.S)
+          assert m, "Missing <script> block in index.html"
+          with tempfile.NamedTemporaryFile("w", suffix=".js", delete=True) as f:
+              f.write(m.group(1))
+              f.flush()
+              subprocess.run(["node", "--check", f.name], check=True)
+          print("Inline JS syntax OK")
+          EOF
+
+      - name: Verify package build
+        run: uv build

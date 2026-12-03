@@ -1,0 +1,114 @@
+name: Publish to PyPI
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify version matches tag
+        run: |
+          python3 - <<'EOF'
+          import os, re, tomllib
+          with open("pyproject.toml", "rb") as f:
+              pkg_ver = tomllib.load(f)["project"]["version"]
+          init_text = open("src/unhoard/__init__.py", encoding="utf-8").read()
+          m = re.search(r'__version__\s*=\s*"([^"]+)"', init_text)
+          assert m, "Could not find __version__ in src/unhoard/__init__.py"
+          init_ver = m.group(1)
+          assert pkg_ver == init_ver, f"Version mismatch: pyproject={pkg_ver} vs __init__={init_ver}"
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          if ref_name.startswith("v"):
+              tag_ver = ref_name[1:]
+              assert tag_ver == pkg_ver, f"Tag {ref_name} does not match package version {pkg_ver}"
+          print(f"Verified release version: {pkg_ver}")
+          EOF
+
+      - name: Install dependencies and run tests
+        run: |
+          uv sync --extra dev --python 3.13
+          uv run --python 3.13 pytest -v
+
+      - name: Validate inline dashboard JS
+        run: |
+          python3 - <<'EOF'
+          import re, subprocess, tempfile
+          html = open("src/unhoard/static/index.html", encoding="utf-8").read()
+          m = re.search(r"<script>(.*)</script>", html, re.S)
+          assert m, "Missing <script> block in index.html"
+          with tempfile.NamedTemporaryFile("w", suffix=".js", delete=True) as f:
+              f.write(m.group(1))
+              f.flush()
+              subprocess.run(["node", "--check", f.name], check=True)
+          EOF
+
+      - name: Build wheel and sdist
+        run: uv build
+
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+  publish-pypi:
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/unhoard-cli
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish to PyPI via Trusted Publishing (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "unhoard-cli ${GITHUB_REF_NAME}" \
+            --generate-notes

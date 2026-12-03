@@ -27,15 +27,16 @@ Every bug fix or improvement follows this three-step lifecycle:
 ### 3. Release
 - Bump version in **both** [`pyproject.toml`](pyproject.toml) (`version = "X.Y.Z"`) and [`src/unhoard/__init__.py`](src/unhoard/__init__.py) (`__version__ = "X.Y.Z"`) using SemVer (`0.1.x` for bug fixes, `0.x.0` for new features).
 - Refresh lockfile (`uv sync --extra dev --extra transcribe`), update [`docs/ACTIVE.md`](docs/ACTIVE.md), and commit the release prep.
-- Build and inspect distributions before uploading:
+- Push `main` and an annotated Git tag `vX.Y.Z`:
   ```bash
-  rm -rf dist && uv build
+  git tag -a vX.Y.Z -m "unhoard-cli vX.Y.Z"
+  git push origin main --tags
   ```
-- Publish to PyPI (`uv publish dist/*` using a PyPI token supplied via private secret prompt, never stored in Git), then verify live:
+- [`.github/workflows/publish.yml`](.github/workflows/publish.yml) automatically verifies tag/version parity, runs pytest + inline JS syntax checks, builds wheel/sdist, publishes `unhoard-cli` to PyPI via OIDC Trusted Publishing (`pypi` environment), and creates the GitHub Release with attached dists. *(Fallback manual publish if ever needed: `rm -rf dist && uv build && uv publish dist/*`.)*
+- After the workflow succeeds, verify live and close resolved GitHub issues:
   ```bash
   uvx --from "unhoard-cli==X.Y.Z" unhoard --help
   ```
-- Create and push an annotated Git tag (`git tag -a vX.Y.Z -m "unhoard-cli vX.Y.Z" && git push origin main --tags`), create/update the GitHub release if appropriate, remove local `dist/`, and close resolved GitHub issues with the released version.
 
 ---
 

@@ -11,8 +11,9 @@
   - Readwise-style local triage dashboard with keyboard shortcuts, reader font switcher, and inline HTML5 video player (`src/unhoard/web.py`, `src/unhoard/static/index.html`)
   - Weekend (Fri–Sat–Sun) HTML/Markdown digest builder + optional OpenMail delivery (`src/unhoard/curation.py`)
   - Stdio MCP server (`src/unhoard/mcp_server.py`)
+  - GitHub Actions CI (`.github/workflows/ci.yml`) & OIDC Trusted Publishing release workflow (`.github/workflows/publish.yml`)
 
 ## Backlog / Next Improvements
-1. Support custom Notion property-name mapping in `config.toml` for non-Tweetsmash bookmark databases.
-2. Add optional GitHub Actions Trusted Publishing (OIDC) workflow so pushing a `v*` tag auto-publishes `unhoard-cli` to PyPI.
+1. Register GitHub Actions Trusted Publisher (`publish.yml`, environment `pypi`) on PyPI for `unhoard-cli`.
+2. Support custom Notion property-name mapping in `config.toml` for non-Tweetsmash bookmark databases.
 3. Add semantic embeddings alongside FTS5 for conceptual search across bookmarks.
